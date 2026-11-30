@@ -1,7 +1,19 @@
 import { prisma } from "@/lib/prisma";
 import { getAppUrl } from "@/lib/app-url";
 import { decryptData } from "@/lib/encryption";
-import { escapeHtml, sanitizeHttpUrl, sanitizeRichHtml } from "@/lib/security";
+import {
+    EMAIL_RICH_HTML_VAR_KEYS,
+    EMAIL_URL_VAR_KEYS,
+    interpolateEmailVariables,
+    wrapInPortalarrEmailLayout,
+} from "@/lib/email-layout";
+
+export {
+    EMAIL_RICH_HTML_VAR_KEYS,
+    EMAIL_URL_VAR_KEYS,
+    interpolateEmailVariables,
+    wrapInPortalarrEmailLayout,
+};
 
 export interface TemplateVariableInfo {
     key: string;
@@ -321,17 +333,17 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 130px; color: #475569;">Username:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{username}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 130px; color: #475569;">Username:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{username}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Email:</td>
-            <td style="padding: 6px 0; color: #0f172a;">{email}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Email:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{email}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Status:</td>
-            <td style="padding: 6px 0; color: #b45309; font-weight: bold;">{status}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Status:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #b45309; font-weight: bold;">{status}</td>
         </tr>
     </table>
 </div>
@@ -451,21 +463,21 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>A new media request has been submitted by <strong>{requestedBy}</strong>:</p>
 
 <table style="width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px;">
-    <tr style="background-color: #f8fafc;">
-        <td style="padding: 10px; font-weight: bold; width: 130px; border: 1px solid #e2e8f0;">Title:</td>
-        <td style="padding: 10px; border: 1px solid #e2e8f0;"><strong>{title}</strong></td>
+    <tr class="recap-kv-row" style="background-color: #f8fafc;">
+        <td class="recap-kv-label" style="padding: 10px; font-weight: bold; width: 130px; border: 1px solid #e2e8f0; color: #475569;">Title:</td>
+        <td class="recap-kv-value" style="padding: 10px; border: 1px solid #e2e8f0; color: #0f172a;"><strong>{title}</strong></td>
     </tr>
-    <tr>
-        <td style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0;">Author:</td>
-        <td style="padding: 10px; border: 1px solid #e2e8f0;">{author}</td>
+    <tr class="recap-kv-row">
+        <td class="recap-kv-label" style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0; color: #475569;">Author:</td>
+        <td class="recap-kv-value" style="padding: 10px; border: 1px solid #e2e8f0; color: #0f172a;">{author}</td>
     </tr>
-    <tr style="background-color: #f8fafc;">
-        <td style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0;">Format:</td>
-        <td style="padding: 10px; border: 1px solid #e2e8f0;">{mediaLabel}</td>
+    <tr class="recap-kv-row" style="background-color: #f8fafc;">
+        <td class="recap-kv-label" style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0; color: #475569;">Format:</td>
+        <td class="recap-kv-value" style="padding: 10px; border: 1px solid #e2e8f0; color: #0f172a;">{mediaLabel}</td>
     </tr>
-    <tr>
-        <td style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0;">Requested By:</td>
-        <td style="padding: 10px; border: 1px solid #e2e8f0;"><code>{requestedBy}</code></td>
+    <tr class="recap-kv-row">
+        <td class="recap-kv-label" style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0; color: #475569;">Requested By:</td>
+        <td class="recap-kv-value" style="padding: 10px; border: 1px solid #e2e8f0; color: #0f172a;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{requestedBy}</code></td>
     </tr>
 </table>
 
@@ -509,7 +521,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             { key: "{email}", description: "Email of the ticket creator", sampleValue: "david@example.com" },
             { key: "{status}", description: "Updated status (e.g. Acknowledged, Completed)", sampleValue: "Completed" },
             { key: "{adminComment}", description: "Admin reply comment text", sampleValue: "Your requested library has been refreshed." },
-            { key: "{adminCommentBlock}", description: "Formatted admin reply block with styling", sampleValue: "<div ...>...</div>" },
+            { key: "{adminCommentBlock}", description: "Formatted admin reply block with styling", sampleValue: `<div style="background-color: #f0fdf4; border-left: 4px solid #22c55e; padding: 12px; margin: 16px 0; border-radius: 4px; color: #166534;"><strong>Admin Reply:</strong><br/>Your requested library has been refreshed.</div>` },
             { key: "{issue}", description: "The original issue text submitted by user", sampleValue: "Cannot stream chapter 4 of Harry Potter." },
             { key: "{appUrl}", description: "Base URL of DomsHomeLab", sampleValue: "https://portal.example.com" }
         ]
@@ -523,11 +535,11 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         defaultSubject: "[{errorTitle}] Reported by {name}",
         defaultBody: `<h2 style="color: #dc2626; margin-top: 0;">Automated Error Report Ticket</h2>
 <p><strong>User:</strong> {name} ({email})</p>
-<p><strong>Page:</strong> <code>{pageUrl}</code></p>
+<p><strong>Page:</strong> <code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{pageUrl}</code></p>
 
 <div style="background-color: #fef2f2; padding: 15px; border-left: 4px solid #dc2626; margin: 20px 0; border-radius: 4px;">
     <h4 style="margin-top: 0; color: #991b1b;">Error Details:</h4>
-    <pre style="white-space: pre-wrap; word-break: break-all; color: #7f1d1d; font-family: monospace; font-size: 13px; margin: 0;">{errorMessage}</pre>
+    <pre class="email-pre-error" style="white-space: pre-wrap; word-break: break-all; color: #7f1d1d; font-family: monospace; font-size: 13px; margin: 0;">{errorMessage}</pre>
     {userNoteBlock}
 </div>
 
@@ -540,7 +552,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             { key: "{pageUrl}", description: "Page or route where error occurred", sampleValue: "/library?tab=audiobooks" },
             { key: "{errorTitle}", description: "Short error title", sampleValue: "Audio Stream Range Error" },
             { key: "{errorMessage}", description: "Full technical error stack trace or description", sampleValue: "ESTREAM: audio file lock failed" },
-            { key: "{userNoteBlock}", description: "Optional extra user notes block", sampleValue: "" },
+            { key: "{userNoteBlock}", description: "Optional extra user notes block", sampleValue: `<div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #fca5a5;"><strong>User Note:</strong> Playback paused unexpectedly on Safari.</div>` },
             { key: "{ticketsUrl}", description: "Link to Admin Tickets panel", sampleValue: "https://portal.example.com/admin/tickets" },
             { key: "{appUrl}", description: "Base URL of DomsHomeLab", sampleValue: "https://portal.example.com" }
         ]
@@ -567,7 +579,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         category: "KINDLE",
         defaultSubject: "Failed to Deliver Ebook to Kindle: {title}",
         defaultBody: `<h2 style="color: #dc2626; margin-top: 0;">Kindle Delivery Failed</h2>
-<p>I attempted to send <strong>{title}</strong> to your Kindle address (<code>{kindleEmail}</code>), but Amazon's email service rejected the delivery.</p>
+<p>I attempted to send <strong>{title}</strong> to your Kindle address (<code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{kindleEmail}</code>), but Amazon's email service rejected the delivery.</p>
 
 <div style="background-color: #f8fafc; border-left: 4px solid #ef4444; padding: 12px; margin: 18px 0; font-family: monospace; font-size: 13px; color: #b91c1c;">
     <strong>Error:</strong> {errorMessage}
@@ -580,13 +592,13 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         <br />
         <code style="background-color: #f1f5f9; padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 14px; display: inline-block; margin-top: 4px; color: #0f172a;">{senderEmail}</code>
         <br />
-        <span style="font-size: 12px; color: #475569;">(Amazon.com &rarr; Preferences &rarr; Personal Document Settings &rarr; Approved Personal Document E-mail List)</span>
+        <span class="email-muted" style="font-size: 12px; color: #475569;">(Amazon.com &rarr; Preferences &rarr; Personal Document Settings &rarr; Approved Personal Document E-mail List)</span>
     </li>
     <li style="margin-top: 8px;">
-        <strong>File Size:</strong> Kindle has a 50MB email file size limit. Your book size is <code>{fileSizeMb} MB</code>.
+        <strong>File Size:</strong> Kindle has a 50MB email file size limit. Your book size is <code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{fileSizeMb} MB</code>.
     </li>
     <li style="margin-top: 8px;">
-        <strong>Verify Kindle Address:</strong> Make sure <code>{kindleEmail}</code> matches the address in your Amazon Kindle device settings.
+        <strong>Verify Kindle Address:</strong> Make sure <code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{kindleEmail}</code> matches the address in your Amazon Kindle device settings.
     </li>
 </ol>`,
         variables: [
@@ -607,7 +619,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         defaultSubject: "Ebook Delivered to Kindle: {title}",
         defaultBody: `<h2>Ebook Sent to Kindle</h2>
 <p>Hi <strong>{username}</strong>,</p>
-<p>Your requested ebook <strong>{title}</strong> by <em>{author}</em> has been successfully sent to your Kindle address (<code>{kindleEmail}</code>).</p>
+<p>Your requested ebook <strong>{title}</strong> by <em>{author}</em> has been successfully sent to your Kindle address (<code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{kindleEmail}</code>).</p>
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
     <p style="margin: 0 0 6px 0; font-size: 14px;"><strong>Title:</strong> {title}</p>
@@ -637,17 +649,17 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 140px; color: #475569;">Username:</td>
-            <td style="padding: 6px 0;"><code>{username}</code></td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 140px; color: #475569;">Username:</td>
+            <td class="recap-kv-value" style="padding: 6px 0;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{username}</code></td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Personal Email:</td>
-            <td style="padding: 6px 0;"><code>{email}</code></td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Personal Email:</td>
+            <td class="recap-kv-value" style="padding: 6px 0;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{email}</code></td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Send-to-Kindle:</td>
-            <td style="padding: 6px 0;"><code>{kindleEmail}</code></td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Send-to-Kindle:</td>
+            <td class="recap-kv-value" style="padding: 6px 0;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{kindleEmail}</code></td>
         </tr>
     </table>
 </div>
@@ -655,7 +667,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <h3 style="color: #0f172a; margin-bottom: 8px;">How to Approve:</h3>
 <p style="line-height: 1.6;">
     To grant access to this user, log into DomsHomeLab and open the Book Library Manage tab. 
-    Edit the library you want them to access and add <strong><code>{username}</code></strong> to the Allowed Users list.
+    Edit the library you want them to access and add <strong><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{username}</code></strong> to the Allowed Users list.
 </p>
 <div style="text-align: center; margin: 24px 0;">
     <a href="{accessUrl}" style="background-color: #0369a1; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-block;">Open Access Settings</a>
@@ -681,17 +693,17 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 140px; color: #475569;">Username:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{username}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 140px; color: #475569;">Username:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{username}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Trial Duration:</td>
-            <td style="padding: 6px 0; color: #4f46e5; font-weight: bold;">{trialDays} Days</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Trial Duration:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #4f46e5; font-weight: bold;">{trialDays} Days</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Expiration Date:</td>
-            <td style="padding: 6px 0; color: #0f172a;">{expirationDate}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Expiration Date:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{expirationDate}</td>
         </tr>
     </table>
 </div>
@@ -777,13 +789,13 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 140px; color: #166534;">Plan / Pass:</td>
-            <td style="padding: 6px 0; color: #15803d; font-weight: 700;">{planName}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 140px; color: #166534;">Plan / Pass:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 700;">{planName}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #166534;">Active Until:</td>
-            <td style="padding: 6px 0; color: #0f172a;">{validUntil}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #166534;">Active Until:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{validUntil}</td>
         </tr>
     </table>
 </div>
@@ -821,29 +833,29 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 150px; color: #166534;">Amount Received:</td>
-            <td style="padding: 6px 0; color: #15803d; font-weight: 700; font-size: 16px;">{amount}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 150px; color: #166534;">Amount Received:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 700; font-size: 16px;">{amount}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #166534;">Payment Method:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{provider}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #166534;">Payment Method:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{provider}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #166534;">Date Received:</td>
-            <td style="padding: 6px 0; color: #0f172a;">{paymentDate}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #166534;">Date Received:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{paymentDate}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #166534;">Period Granted:</td>
-            <td style="padding: 6px 0; color: #4f46e5; font-weight: 600;">{periodGranted}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #166534;">Period Granted:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #4f46e5; font-weight: 600;">{periodGranted}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #166534;">Active Until:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{validUntil}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #166534;">Active Until:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{validUntil}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #166534;">Transaction Ref:</td>
-            <td style="padding: 6px 0; color: #475569; font-family: monospace; font-size: 12px;">{transactionId}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #166534;">Transaction Ref:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #475569; font-family: monospace; font-size: 12px;">{transactionId}</td>
         </tr>
     </table>
 </div>
@@ -900,25 +912,25 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 160px; color: #475569;">Amount Received:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{amountPaid}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 160px; color: #475569;">Amount Received:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{amountPaid}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Payment Method:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{provider}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Payment Method:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{provider}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Account Credit Balance:</td>
-            <td style="padding: 6px 0; color: #047857; font-weight: 700; font-size: 15px;">{accountCredit}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Account Credit Balance:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #047857; font-weight: 700; font-size: 15px;">{accountCredit}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Plan Target Price:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{targetPrice}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Plan Target Price:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{targetPrice}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #b45309;">Remaining Needed:</td>
-            <td style="padding: 6px 0; color: #b45309; font-weight: 700; font-size: 15px;">{shortfall}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #b45309;">Remaining Needed:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #b45309; font-weight: 700; font-size: 15px;">{shortfall}</td>
         </tr>
     </table>
 </div>
@@ -950,29 +962,29 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 140px; color: #475569;">Amount:</td>
-            <td style="padding: 6px 0; color: #15803d; font-weight: 700; font-size: 16px;">{amount}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 140px; color: #475569;">Amount:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 700; font-size: 16px;">{amount}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Provider:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{provider}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Provider:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{provider}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Payer:</td>
-            <td style="padding: 6px 0; color: #0f172a;">{senderName} ({senderHandle})</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Payer:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{senderName} ({senderHandle})</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Matched User:</td>
-            <td style="padding: 6px 0; color: #2563eb; font-weight: 600;">{matchedUser}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Matched User:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #2563eb; font-weight: 600;">{matchedUser}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Period Granted:</td>
-            <td style="padding: 6px 0; color: #0f172a;">{periodGranted}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Period Granted:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{periodGranted}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Memo / Note:</td>
-            <td style="padding: 6px 0; color: #475569; font-family: monospace;">{note}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Memo / Note:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #475569; font-family: monospace;">{note}</td>
         </tr>
     </table>
 </div>
@@ -1003,25 +1015,25 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>A new {mediaLabel} request has been submitted by <strong>{requestedBy}</strong>:</p>
 
 <table style="width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px;">
-    <tr style="background-color: #f8fafc;">
-        <td style="padding: 10px; font-weight: bold; width: 130px; border: 1px solid #e2e8f0;">Title:</td>
-        <td style="padding: 10px; border: 1px solid #e2e8f0;"><strong>{title} ({releaseYear})</strong></td>
+    <tr class="recap-kv-row" style="background-color: #f8fafc;">
+        <td class="recap-kv-label" style="padding: 10px; font-weight: bold; width: 130px; border: 1px solid #e2e8f0; color: #475569;">Title:</td>
+        <td class="recap-kv-value" style="padding: 10px; border: 1px solid #e2e8f0; color: #0f172a;"><strong>{title} ({releaseYear})</strong></td>
     </tr>
-    <tr>
-        <td style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0;">Type & Quality:</td>
-        <td style="padding: 10px; border: 1px solid #e2e8f0;">{mediaLabel} • <strong>{quality}</strong> ({section})</td>
+    <tr class="recap-kv-row">
+        <td class="recap-kv-label" style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0; color: #475569;">Type &amp; Quality:</td>
+        <td class="recap-kv-value" style="padding: 10px; border: 1px solid #e2e8f0; color: #0f172a;">{mediaLabel} &bull; <strong>{quality}</strong> ({section})</td>
     </tr>
-    <tr style="background-color: #f8fafc;">
-        <td style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0;">Content Rating:</td>
-        <td style="padding: 10px; border: 1px solid #e2e8f0;"><code>{contentRating}</code></td>
+    <tr class="recap-kv-row" style="background-color: #f8fafc;">
+        <td class="recap-kv-label" style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0; color: #475569;">Content Rating:</td>
+        <td class="recap-kv-value" style="padding: 10px; border: 1px solid #e2e8f0; color: #0f172a;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{contentRating}</code></td>
     </tr>
-    <tr>
-        <td style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0;">Requested By:</td>
-        <td style="padding: 10px; border: 1px solid #e2e8f0;"><code>{requestedBy}</code></td>
+    <tr class="recap-kv-row">
+        <td class="recap-kv-label" style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0; color: #475569;">Requested By:</td>
+        <td class="recap-kv-value" style="padding: 10px; border: 1px solid #e2e8f0; color: #0f172a;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{requestedBy}</code></td>
     </tr>
-    <tr style="background-color: #f8fafc;">
-        <td style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0;">Overview:</td>
-        <td style="padding: 10px; border: 1px solid #e2e8f0; font-size: 13px; color: #475569;">{overview}</td>
+    <tr class="recap-kv-row" style="background-color: #f8fafc;">
+        <td class="recap-kv-label" style="padding: 10px; font-weight: bold; border: 1px solid #e2e8f0; color: #475569;">Overview:</td>
+        <td class="recap-kv-value" style="padding: 10px; border: 1px solid #e2e8f0; font-size: 13px; color: #475569;">{overview}</td>
     </tr>
 </table>
 
@@ -1140,7 +1152,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 </div>
 
 <div style="text-align: center; margin: 28px 0;">
-    <a href="{plexUrl}" style="background-color: #e5a00d; color: #000000; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 800; font-size: 14px; display: inline-block;">
+    <a href="{plexUrl}" style="background-color: #e5a00d; color: #0f172a; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 800; font-size: 14px; display: inline-block;">
         ▶️ Watch on Plex
     </a>
 </div>`,
@@ -1193,21 +1205,21 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #fffbeb; border: 1px solid #fef3c7; border-left: 4px solid #f59e0b; padding: 16px; border-radius: 6px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 140px; color: #92400e;">User:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{username} ({email})</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 140px; color: #92400e;">User:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{username} ({email})</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #92400e;">Status:</td>
-            <td style="padding: 6px 0; color: #b45309; font-weight: bold;">{oldStatus} &rarr; {newStatus}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #92400e;">Status:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #b45309; font-weight: bold;">{oldStatus} &rarr; {newStatus}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #92400e;">Role:</td>
-            <td style="padding: 6px 0; color: #0f172a;">{oldRole} &rarr; {newRole}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #92400e;">Role:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{oldRole} &rarr; {newRole}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #92400e;">Reason:</td>
-            <td style="padding: 6px 0; color: #334155;">{reason}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #92400e;">Reason:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #334155;">{reason}</td>
         </tr>
     </table>
 </div>
@@ -1242,21 +1254,21 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #fffbeb; border: 1px solid #fef3c7; border-left: 4px solid #f59e0b; padding: 16px; border-radius: 6px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 130px; color: #92400e;">Action Title:</td>
-            <td style="padding: 6px 0; font-weight: 700; color: #0f172a;">{actionTitle}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 130px; color: #92400e;">Action Title:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; font-weight: 700; color: #0f172a;">{actionTitle}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #92400e;">Type:</td>
-            <td style="padding: 6px 0; color: #0f172a;">{actionType}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #92400e;">Type:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{actionType}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #92400e;">Target:</td>
-            <td style="padding: 6px 0; color: #0f172a;"><code>{targetDisplay}</code></td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #92400e;">Target:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{targetDisplay}</code></td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #92400e;">Details:</td>
-            <td style="padding: 6px 0; color: #334155;">{details}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #92400e;">Details:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #334155;">{details}</td>
         </tr>
     </table>
 </div>
@@ -1292,21 +1304,21 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f5f3ff; border: 1px solid #ddd6fe; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 150px; color: #5b21b6;">Reward Earned:</td>
-            <td style="padding: 6px 0; color: #7c3aed; font-weight: 700; font-size: 15px;">+1 Free Month Credit ($15.00 Value)</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 150px; color: #5b21b6;">Reward Earned:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #7c3aed; font-weight: 700; font-size: 15px;">+1 Free Month Credit ($15.00 Value)</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #5b21b6;">Referred Friend:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">@{friendUsername}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #5b21b6;">Referred Friend:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">@{friendUsername}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #5b21b6;">Total Rewards:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{totalReferralsCount} Friends Referred</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #5b21b6;">Total Rewards:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{totalReferralsCount} Friends Referred</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #5b21b6;">Renewal Impact:</td>
-            <td style="padding: 6px 0; color: #166534; font-weight: 600;">{renewalImpactText}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #5b21b6;">Renewal Impact:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #166534; font-weight: 600;">{renewalImpactText}</td>
         </tr>
     </table>
 </div>
@@ -1344,29 +1356,29 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 180px; color: #475569;">Annual Membership Rate:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{basePrice}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 180px; color: #475569;">Annual Membership Rate:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{basePrice}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Referral Rewards Earned:</td>
-            <td style="padding: 6px 0; color: #15803d; font-weight: 700;">{referralDiscountText}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Referral Rewards Earned:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 700;">{referralDiscountText}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Net Amount Due:</td>
-            <td style="padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;">{amountDue}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Net Amount Due:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;">{amountDue}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Renewal Expiration Date:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{renewalDate}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Renewal Expiration Date:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{renewalDate}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Switch to Monthly:</td>
-            <td style="padding: 6px 0; color: #4f46e5; font-weight: 600;">{monthlyAlternativeText}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Switch to Monthly:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #4f46e5; font-weight: 600;">{monthlyAlternativeText}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Reconciliation Memo:</td>
-            <td style="padding: 6px 0; font-family: monospace; font-size: 13px; color: #0f172a; font-weight: bold;">{paymentMemo}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Reconciliation Memo:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; font-family: monospace; font-size: 13px; color: #0f172a; font-weight: bold;">{paymentMemo}</td>
         </tr>
     </table>
 </div>
@@ -1376,7 +1388,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 </p>
 
 <p style="font-size: 13px; color: #475569; line-height: 1.5; margin-top: 16px;">
-    To renew your membership, send your payment via <strong>Venmo</strong>, <strong>PayPal</strong>, or <strong>Zelle</strong> with your username <code>{paymentMemo}</code> in the payment note/memo.
+    To renew your membership, send your payment via <strong>Venmo</strong>, <strong>PayPal</strong>, or <strong>Zelle</strong> with your username <code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{paymentMemo}</code> in the payment note/memo.
 </p>
 
 <div style="text-align: center; margin: 28px 0;">
@@ -1410,27 +1422,27 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 180px; color: #475569;">Monthly Membership Rate:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{basePrice}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 180px; color: #475569;">Monthly Membership Rate:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{basePrice}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Amount Due:</td>
-            <td style="padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;">{amountDue}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Amount Due:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;">{amountDue}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Renewal Date:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{renewalDate}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Renewal Date:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{renewalDate}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Reconciliation Memo:</td>
-            <td style="padding: 6px 0; font-family: monospace; font-size: 13px; color: #0f172a; font-weight: bold;">{paymentMemo}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Reconciliation Memo:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; font-family: monospace; font-size: 13px; color: #0f172a; font-weight: bold;">{paymentMemo}</td>
         </tr>
     </table>
 </div>
 
 <p style="font-size: 13px; color: #475569; line-height: 1.5;">
-    To maintain uninterrupted access to your Plex libraries and media downloads, please submit your payment via <strong>Venmo</strong>, <strong>PayPal</strong>, or <strong>Zelle</strong> with your username <code>{paymentMemo}</code> in the payment note/memo.
+    To maintain uninterrupted access to your Plex libraries and media downloads, please submit your payment via <strong>Venmo</strong>, <strong>PayPal</strong>, or <strong>Zelle</strong> with your username <code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{paymentMemo}</code> in the payment note/memo.
 </p>
 
 <div style="text-align: center; margin: 28px 0;">
@@ -1461,21 +1473,21 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; width: 170px; color: #475569;">Standard Annual Rate:</td>
-            <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">{basePrice}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 170px; color: #475569;">Standard Annual Rate:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{basePrice}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Referral Rewards:</td>
-            <td style="padding: 6px 0; color: #15803d; font-weight: 700;">{referralDiscountText}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Referral Rewards:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 700;">{referralDiscountText}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Annual Amount Due:</td>
-            <td style="padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;">{amountDue}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Annual Amount Due:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;">{amountDue}</td>
         </tr>
-        <tr>
-            <td style="padding: 6px 0; font-weight: bold; color: #475569;">Monthly Alternative:</td>
-            <td style="padding: 6px 0; color: #4f46e5; font-weight: 600;">{monthlyAlternativeText}</td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Monthly Alternative:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #4f46e5; font-weight: 600;">{monthlyAlternativeText}</td>
         </tr>
     </table>
 </div>
@@ -1514,16 +1526,16 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <p style="color: #334155; font-size: 14.5px; line-height: 1.6; margin-bottom: 22px;">DomsHomeLab serves as your new all-in-one home base—providing a streamlined dashboard to request movies and TV series, diagnose and troubleshoot stream issues in real time, explore additions like our Kindle e-book and audiobook library, and customize your notification preferences so you only receive the updates you care about.</p>
 
-<div style="background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%); border: 1px solid #c7d2fe; border-left: 4px solid #4f46e5; padding: 18px 20px; border-radius: 10px; margin: 22px 0 24px 0; box-sizing: border-box; word-break: break-word; overflow-wrap: anywhere;">
+<div style="background-color: #eef2ff; background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%); border: 1px solid #c7d2fe; border-left: 4px solid #4f46e5; padding: 18px 20px; border-radius: 10px; margin: 22px 0 24px 0; box-sizing: border-box; word-break: break-word; overflow-wrap: anywhere;">
     <p style="margin: 0 0 10px 0; font-size: 13px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 0.5px;">How to Log In &amp; Get Started</p>
-    <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #1e293b; margin-bottom: 12px; table-layout: fixed;">
-        <tr>
-            <td style="padding: 4px 0; font-weight: 700; width: 130px; color: #475569; vertical-align: top;">Portal Website:</td>
-            <td style="padding: 4px 0; word-break: break-all; overflow-wrap: anywhere;"><a href="{appUrl}" style="color: #4f46e5; font-weight: 700; text-decoration: none;">{appUrl}</a></td>
+    <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #1e293b; margin-bottom: 12px;">
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 4px 0; font-weight: 700; width: 130px; color: #475569; vertical-align: top;">Portal Website:</td>
+            <td class="recap-kv-value" style="padding: 4px 0; word-break: break-all; overflow-wrap: anywhere;"><a href="{appUrl}" style="color: #4f46e5; font-weight: 700; text-decoration: none;">{appUrl}</a></td>
         </tr>
-        <tr>
-            <td style="padding: 4px 0; font-weight: 700; width: 130px; color: #475569; vertical-align: top;">Your Username:</td>
-            <td style="padding: 4px 0; word-break: break-all; overflow-wrap: anywhere;"><code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: 700; color: #0f172a;">{username}</code></td>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 4px 0; font-weight: 700; width: 130px; color: #475569; vertical-align: top;">Your Username:</td>
+            <td class="recap-kv-value" style="padding: 4px 0; word-break: break-all; overflow-wrap: anywhere;"><code style="background-color: #e2e8f0; background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: 700; color: #0f172a;">{username}</code></td>
         </tr>
     </table>
     <div style="background-color: #ffffff; border: 1px solid #e0e7ff; border-radius: 8px; padding: 12px 14px; box-sizing: border-box; word-break: break-word; overflow-wrap: anywhere; margin-bottom: 14px;">
@@ -1735,193 +1747,6 @@ export function getDefaultEmailTemplate(id: string): EmailTemplateDefinition | u
 }
 
 /**
- * Standard Responsive Email Container Layout
- */
-export function wrapInPortalarrEmailLayout(options: {
-    title: string;
-    contentHtml: string;
-    appUrl?: string;
-    portalName?: string;
-    serverName?: string;
-    actionButton?: { text: string; url: string; color?: string };
-}): string {
-    const appUrl = options.appUrl || "https://home.domshomelab.com";
-    const portalName = options.portalName || "DomsHomeLab";
-    const serverName = options.serverName || "d281knilb";
-    const currentYear = new Date().getFullYear();
-    const portalHeader = portalName.toLowerCase() === "domshomelab"
-        ? `DOMS<span style="color: #6366f1;">HOMELAB</span>`
-        : portalName.toUpperCase();
-
-    return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light dark">
-    <meta name="supported-color-schemes" content="light dark">
-    <title>${options.title}</title>
-    <style>
-        :root {
-            color-scheme: light dark;
-            supported-color-schemes: light dark;
-        }
-        @media (prefers-color-scheme: dark) {
-            body { background-color: #0b0c10 !important; color: #e2e8f0 !important; }
-            .email-card { background-color: #13141f !important; border-color: #27273a !important; color: #e2e8f0 !important; }
-            .email-body-content { color: #cbd5e1 !important; }
-            .email-card h1, .email-card h2, .email-card h3, .email-card h4 { color: #f8fafc !important; border-color: #334155 !important; }
-            .email-card p, .email-card li, .email-card td, .email-card th { color: #cbd5e1 !important; }
-            .email-card [style*="color: #0f172a"], .email-card [style*="color:#0f172a"],
-            .email-card [style*="color: #1e293b"], .email-card [style*="color:#1e293b"] { color: #f8fafc !important; }
-            .email-card [style*="color: #334155"], .email-card [style*="color:#334155"],
-            .email-card [style*="color: #475569"], .email-card [style*="color:#475569"] { color: #cbd5e1 !important; }
-            .email-card [style*="background-color: #f8fafc"], .email-card [style*="background-color:#f8fafc"],
-            .email-card [style*="background-color: #f1f5f9"], .email-card [style*="background-color:#f1f5f9"],
-            .email-card [style*="background-color: #ffffff"], .email-card [style*="background-color:#ffffff"],
-            .email-card [style*="background: linear-gradient(135deg, #eef2ff"] { background: #1c1f2e !important; background-color: #1c1f2e !important; border-color: #334155 !important; color: #e2e8f0 !important; }
-            .email-card [style*="background-color: #f0fdf4"], .email-card [style*="background-color:#f0fdf4"] { background-color: #0f291e !important; border-color: #166534 !important; color: #dcfce7 !important; }
-            .email-card [style*="background-color: #fef2f2"], .email-card [style*="background-color:#fef2f2"] { background-color: #2c1418 !important; border-color: #7f1d1d !important; color: #fee2e2 !important; }
-            .email-card [style*="background-color: #fffbeb"], .email-card [style*="background-color:#fffbeb"],
-            .email-card [style*="background-color: #fefce8"], .email-card [style*="background-color:#fefce8"] { background-color: #291e0b !important; border-color: #78350f !important; color: #fef3c7 !important; }
-            .email-card [style*="background-color: #eff6ff"], .email-card [style*="background-color:#eff6ff"] { background-color: #132238 !important; border-color: #1e40af !important; color: #dbeafe !important; }
-            .email-card [style*="background-color: #f5f3ff"], .email-card [style*="background-color:#f5f3ff"] { background-color: #1c1f2e !important; border-color: #334155 !important; color: #e2e8f0 !important; }
-            .email-card [style*="color: #166534"], .email-card [style*="color: #15803d"] { color: #4ade80 !important; }
-            .email-card [style*="color: #991b1b"], .email-card [style*="color: #dc2626"], .email-card [style*="color: #ef4444"] { color: #fca5a5 !important; }
-            .email-card [style*="color: #92400e"], .email-card [style*="color: #b45309"] { color: #fcd34d !important; }
-            .email-card [style*="color: #4338ca"], .email-card [style*="color: #4f46e5"], .email-card [style*="color: #2563eb"], .email-card [style*="color: #0284c7"], .email-card [style*="color: #0369a1"] { color: #93c5fd !important; }
-            .email-card a[style*="background-color:"], .email-card a[style*="background:"] { color: #ffffff !important; }
-            .email-card a[style*="#e5a00d"] { color: #0f172a !important; }
-            .email-card code { background-color: #1e293b !important; color: #e2e8f0 !important; }
-            .email-heading { color: #f8fafc !important; border-color: #334155 !important; }
-            .email-text { color: #cbd5e1 !important; }
-            .email-muted { color: #94a3b8 !important; }
-            .email-link { color: #60a5fa !important; }
-            .email-box-neutral { background-color: #1c1f2e !important; border-color: #334155 !important; color: #e2e8f0 !important; }
-            .email-box-green { background-color: #0f291e !important; border-color: #166534 !important; border-left-color: #22c55e !important; color: #e2e8f0 !important; }
-            .email-box-green-title { color: #4ade80 !important; }
-            .email-green-text { color: #4ade80 !important; }
-            .email-red-text { color: #f87171 !important; }
-            .email-code { background-color: #14532d !important; color: #dcfce7 !important; }
-            .email-table { border-color: #334155 !important; }
-            .email-table-head { background-color: #1e293b !important; color: #f8fafc !important; }
-            .email-table-cell { border-color: #334155 !important; color: #e2e8f0 !important; }
-            .email-table-highlight { background-color: #0f291e !important; }
-            .email-divider { border-top-color: #27273a !important; }
-            .email-footer-text { color: #cbd5e1 !important; }
-            .email-footer-copyright { color: #94a3b8 !important; }
-            .open-dashboard-btn { background-color: #4f46e5 !important; color: #ffffff !important; border: 1px solid rgba(255, 255, 255, 0.2) !important; }
-            .safe-sender-box { background-color: #1a1c29 !important; border-color: #27273a !important; border-left-color: #6366f1 !important; color: #cbd5e1 !important; }
-            .safe-sender-title { color: #f1f5f9 !important; }
-        }
-        [data-ogsc] .email-card { background-color: #13141f !important; border-color: #27273a !important; color: #e2e8f0 !important; }
-        [data-ogsc] .email-card h1, [data-ogsc] .email-card h2, [data-ogsc] .email-card h3, [data-ogsc] .email-card h4 { color: #f8fafc !important; border-color: #334155 !important; }
-        [data-ogsc] .email-card p, [data-ogsc] .email-card li, [data-ogsc] .email-card td, [data-ogsc] .email-card th { color: #cbd5e1 !important; }
-        [data-ogsc] .email-card [style*="background-color: #f8fafc"], [data-ogsc] .email-card [style*="background-color: #f1f5f9"], [data-ogsc] .email-card [style*="background-color: #ffffff"] { background-color: #1c1f2e !important; border-color: #334155 !important; color: #e2e8f0 !important; }
-        [data-ogsc] .email-card [style*="background-color: #f0fdf4"] { background-color: #0f291e !important; border-color: #166534 !important; color: #dcfce7 !important; }
-        [data-ogsc] .email-card [style*="background-color: #fef2f2"] { background-color: #2c1418 !important; border-color: #7f1d1d !important; color: #fee2e2 !important; }
-        [data-ogsc] .email-card [style*="background-color: #fffbeb"], [data-ogsc] .email-card [style*="background-color: #fefce8"] { background-color: #291e0b !important; border-color: #78350f !important; color: #fef3c7 !important; }
-        [data-ogsc] .email-card [style*="background-color: #eff6ff"] { background-color: #132238 !important; border-color: #1e40af !important; color: #dbeafe !important; }
-        [data-ogsc] .email-card [style*="background-color: #f5f3ff"] { background-color: #1c1f2e !important; border-color: #334155 !important; color: #e2e8f0 !important; }
-        [data-ogsc] .email-card a[style*="background-color:"], [data-ogsc] .email-card a[style*="background:"] { color: #ffffff !important; }
-        [data-ogsc] .email-card a[style*="#e5a00d"] { color: #0f172a !important; }
-        [data-ogsc] .email-heading { color: #f8fafc !important; border-color: #334155 !important; }
-        [data-ogsc] .email-text { color: #cbd5e1 !important; }
-        [data-ogsc] .email-muted { color: #94a3b8 !important; }
-        [data-ogsc] .email-link { color: #60a5fa !important; }
-        [data-ogsc] .email-box-neutral { background-color: #1c1f2e !important; border-color: #334155 !important; }
-        [data-ogsc] .email-box-green { background-color: #0f291e !important; border-color: #166534 !important; border-left-color: #22c55e !important; }
-        [data-ogsc] .email-box-green-title,
-        [data-ogsc] .email-green-text { color: #4ade80 !important; }
-        [data-ogsc] .email-red-text { color: #f87171 !important; }
-        [data-ogsc] .email-code { background-color: #14532d !important; color: #dcfce7 !important; }
-        [data-ogsc] .email-table { border-color: #334155 !important; }
-        [data-ogsc] .email-table-head { background-color: #1e293b !important; color: #f8fafc !important; }
-        [data-ogsc] .email-table-cell { border-color: #334155 !important; color: #e2e8f0 !important; }
-        [data-ogsc] .email-table-highlight { background-color: #0f291e !important; }
-        @media (prefers-color-scheme: light) {
-            body { background-color: #f1f5f9 !important; color: #1e293b !important; }
-            .email-card { background-color: #ffffff !important; border-color: #e2e8f0 !important; color: #1e293b !important; }
-            .email-footer-text { color: #475569 !important; }
-            .email-footer-copyright { color: #475569 !important; }
-            .open-dashboard-btn { background-color: #4f46e5 !important; color: #ffffff !important; }
-        }
-        @media only screen and (max-width: 600px) {
-            .email-wrapper { padding: 14px 8px !important; }
-            .email-card { padding: 20px 14px !important; }
-            .recap-kv-row, .recap-kv-label, .recap-kv-value { display: block !important; width: 100% !important; box-sizing: border-box !important; }
-            .recap-kv-label { padding: 4px 0 2px 0 !important; }
-            .recap-kv-value { padding: 0 0 10px 0 !important; }
-            .email-table th, .email-table td { padding: 7px 6px !important; font-size: 12px !important; }
-            .email-cta-btn { padding: 11px 14px !important; font-size: 13px !important; width: 100% !important; text-align: center !important; }
-        }
-    </style>
-</head>
-<body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
-    <div class="email-wrapper" style="max-width: 600px; width: 100%; margin: 0 auto; padding: 32px 16px; box-sizing: border-box;">
-        <!-- Header Banner -->
-        <div style="background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border-radius: 12px 12px 0 0; padding: 24px; border: 1px solid rgba(255, 255, 255, 0.1); border-bottom: none; text-align: center; box-sizing: border-box;">
-            <div style="display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
-                <span style="font-size: 24px; font-weight: 800; letter-spacing: -0.5px; color: #ffffff; text-shadow: 0 2px 4px rgba(0,0,0,0.5);">
-                    ${portalHeader}
-                </span>
-            </div>
-            <div style="font-size: 11px; color: #94a3b8; letter-spacing: 1px; text-transform: uppercase; margin-top: 4px;">
-                ${serverName} Media Server &amp; Dashboard
-            </div>
-        </div>
-
-        <!-- Main Card Body -->
-        <div class="email-card" style="background-color: #ffffff; padding: 32px 28px; border-radius: 0 0 12px 12px; border: 1px solid #e2e8f0; border-top: none; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3); box-sizing: border-box; word-break: break-word; overflow-wrap: anywhere;">
-            <div class="email-body-content" style="font-size: 15px; line-height: 1.65; color: #334155; word-break: break-word; overflow-wrap: anywhere;">
-                ${options.contentHtml}
-            </div>
-
-            ${options.actionButton ? `
-                <div style="text-align: center; margin: 32px 0 16px 0;">
-                    <a href="${options.actionButton.url}" style="background-color: ${options.actionButton.color || '#4f46e5'}; color: #ffffff !important; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
-                        ${options.actionButton.text}
-                    </a>
-                </div>
-            ` : ""}
-
-            <!-- Safe Sender Delivery Notice -->
-            <div class="safe-sender-box" style="margin: 28px 0 16px 0; padding: 14px 16px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #6366f1; border-radius: 8px; font-size: 12px; line-height: 1.55; color: #475569;">
-                <div class="safe-sender-title" style="font-weight: 700; color: #1e293b; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
-                    <span>📬 Note from Dominic:</span>
-                </div>
-                <div style="margin: 0;">
-                    To ensure you receive media request alerts, library updates, and account notifications, please add this sender to your contacts or mark emails from <strong>domshomelab.com</strong> as trusted.
-                </div>
-            </div>
-
-            <hr class="email-divider" style="border: 0; border-top: 1px solid #e2e8f0; margin: 24px 0 20px 0;" />
-
-            <!-- Footer -->
-            <div style="text-align: center; font-size: 12px; line-height: 1.6;">
-                <p class="email-footer-text" style="margin: 0 0 10px 0; font-weight: 600; color: #475569;">
-                    ${portalName} &bull; ${serverName} Media Server
-                </p>
-                ${!options.contentHtml.includes("Open Dashboard") && !options.contentHtml.includes("open-dashboard-btn") ? `
-                <div style="margin: 8px 0 12px 0;">
-                    <a href="${appUrl}" class="open-dashboard-btn" style="background-color: #4f46e5; color: #ffffff !important; text-decoration: none; font-weight: 700; font-size: 12px; padding: 8px 18px; border-radius: 6px; display: inline-block; box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);">
-                        Open Dashboard &rarr;
-                    </a>
-                </div>
-                ` : ""}
-                <p class="email-footer-copyright" style="margin: 8px 0 0 0; font-size: 11px; color: #475569;">
-                    &copy; ${currentYear} ${portalName}. All rights reserved.
-                </p>
-            </div>
-        </div>
-    </div>
-</body>
-</html>
-    `.trim();
-}
-
-/**
  * Loads a template from DB (or fallback default), performs variable replacement, and returns rendered subject and HTML.
  */
 export async function renderEmailTemplate(
@@ -1966,19 +1791,9 @@ export async function renderEmailTemplate(
         )
     };
 
-    const URL_VAR_KEYS = new Set(["appUrl", "loginUrl", "accessUrl", "actionUrl", "ticketsUrl", "billingUrl", "requestsUrl"]);
-    // Replace all {key} placeholders with escaped values (prevents HTML injection & $' sequence tampering)
-    for (const [key, rawVal] of Object.entries(allVars)) {
-        const placeholder = `{${key}}`;
-        const safeSubjectVal = String(rawVal ?? "").replace(/[\r\n]+/g, " ");
-        const safeBodyVal = URL_VAR_KEYS.has(key)
-            ? escapeHtml(sanitizeHttpUrl(rawVal) || rawVal)
-            : key === "detailsHtml" || key === "customHtml"
-            ? sanitizeRichHtml(rawVal)
-            : escapeHtml(rawVal);
-        subject = subject.split(placeholder).join(safeSubjectVal);
-        body = body.split(placeholder).join(safeBodyVal);
-    }
+    const interpolated = interpolateEmailVariables(subject, body, allVars);
+    subject = interpolated.subject;
+    body = interpolated.body;
 
     // Wrap in standard layout if requested or if body isn't a full HTML document
     const shouldWrap = options?.wrapInLayout !== false && !body.includes("<html") && !body.includes("<!DOCTYPE");

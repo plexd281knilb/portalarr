@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { fetchJsonWithTimeout, isStaleDeploymentError, triggerDeploymentRecoveryReload } from "@/lib/client-recovery";
 import { triggerSubscriptionRenewalCheckAction } from "@/app/payment-actions";
+import { EmailPreviewFrame } from "@/components/email-preview-frame";
 
 interface BroadcastUser {
     id: string;
@@ -361,7 +362,8 @@ export default function EmailManagement() {
             "{appUrl}": origin,
             "{loginUrl}": `${origin}/login`,
             "{billingUrl}": `${origin}/profile`,
-            "{portalName}": "DomsHomeLab"
+            "{portalName}": "DomsHomeLab",
+            "{serverName}": "d281knilb"
         };
     }, [annualRecapVars, sampleUser]);
 
@@ -605,6 +607,7 @@ export default function EmailManagement() {
         text = text.replaceAll("{appUrl}", typeof window !== "undefined" ? window.location.origin : "https://home.domshomelab.com");
         text = text.replaceAll("{loginUrl}", typeof window !== "undefined" ? `${window.location.origin}/login` : "https://home.domshomelab.com/login");
         text = text.replaceAll("{portalName}", "DomsHomeLab");
+        text = text.replaceAll("{serverName}", "d281knilb");
         return text;
     }, [currentTemplate, templateBody, annualRecapVars]);
 
@@ -1272,65 +1275,28 @@ export default function EmailManagement() {
                                             </div>
                                         </div>
 
-                                        <div className="border border-border/80 rounded-xl overflow-hidden shadow-inner bg-slate-100 dark:bg-[#0b0c10]">
+                                        <div className="border border-border/80 rounded-xl overflow-hidden shadow-inner bg-card dark:bg-[#0b0c10]">
                                             {/* Simulated Email Header */}
-                                            <div className="bg-slate-200/90 dark:bg-[#151722] p-3 border-b border-border/60 space-y-1 text-xs font-sans text-slate-700 dark:text-slate-300">
-                                                <div className="flex items-center justify-between text-slate-500 dark:text-muted-foreground text-[11px]">
-                                                    <span><strong>From:</strong> DomsHomeLab (d281knilb) &lt;notifications@yourserver.com&gt;</span>
+                                            <div className="bg-muted/80 dark:bg-[#151722] p-3 border-b border-border/60 space-y-1 text-xs font-sans text-slate-700 dark:text-slate-300">
+                                                <div className="flex items-center justify-between text-muted-foreground text-[11px]">
+                                                    <span><strong>From:</strong> DomsHomeLab (d281knilb) &lt;notifications@domshomelab.com&gt;</span>
                                                     <span>Today, Just now</span>
                                                 </div>
-                                                <div className="text-slate-900 dark:text-foreground">
+                                                <div className="text-foreground">
                                                     <strong>To:</strong> {sampleUser.email || "user@example.com"}
                                                 </div>
-                                                <div className="text-slate-900 dark:text-foreground font-semibold pt-1 border-t border-border/30">
+                                                <div className="text-foreground font-semibold pt-1 border-t border-border/30">
                                                     <strong>Subject:</strong> {renderedBroadcastSubjectPreview}
                                                 </div>
                                             </div>
 
-                                            {/* Simulated Email Body */}
-                                            <div className="p-3 sm:p-6 text-xs leading-relaxed max-h-[380px] overflow-y-auto">
-                                                <div className="max-w-[560px] mx-auto bg-white dark:bg-[#13141f] border border-slate-200 dark:border-white/10 rounded-xl p-4 sm:p-6 shadow-xl space-y-4 text-slate-800 dark:text-slate-200">
-                                                    <div className="flex items-center gap-2 border-b border-slate-200 dark:border-white/10 pb-3">
-                                                        <div className="h-7 w-7 rounded-lg bg-sky-600/10 border border-sky-600/30 dark:bg-sky-500/20 dark:border-sky-500/40 flex items-center justify-center font-black text-sky-600 dark:text-sky-400 text-xs">
-                                                            D
-                                                        </div>
-                                                        <span className="font-bold text-sm tracking-wide text-slate-900 dark:text-white">
-                                                            DOMS<span className="text-sky-600 dark:text-sky-400">HOMELAB</span>
-                                                        </span>
-                                                    </div>
-
-                                                    <h4 className="text-base font-bold text-slate-900 dark:text-white">{renderedBroadcastSubjectPreview}</h4>
-
-                                                    <div 
-                                                        className="email-preview-prose prose dark:prose-invert prose-sm max-w-none text-xs leading-relaxed text-slate-700 dark:text-slate-300 [&_a]:text-sky-600 dark:[&_a]:text-sky-400 [&_code]:bg-slate-100 dark:[&_code]:bg-slate-800 [&_code]:text-sky-600 dark:[&_code]:text-sky-300 [&_table]:text-xs [&_table]:w-full [&_table]:table-auto [&_td]:py-1.5 [&_td]:break-words [&_th]:py-1.5 break-words [overflow-wrap:anywhere]"
-                                                        dangerouslySetInnerHTML={{ __html: renderedBroadcastBodyPreview }}
-                                                    />
-
-                                                    <div className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 border-l-4 border-l-sky-600 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400 text-left space-y-1">
-                                                        <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                                            <span>Note from Dominic:</span>
-                                                        </div>
-                                                        <p className="m-0">
-                                                            To ensure you receive media request alerts, library updates, and account notifications, please add this sender to your contacts or mark emails from <strong>domshomelab.com</strong> as trusted.
-                                                        </p>
-                                                    </div>
-
-                                                    <div className="pt-4 border-t border-slate-200 dark:border-white/10 text-center space-y-2">
-                                                        {(!broadcastBody.includes("Open Dashboard") && !broadcastBody.includes("open-dashboard-btn")) && (
-                                                            <a 
-                                                                href={typeof window !== "undefined" ? window.location.origin : "/"}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                className="inline-flex items-center justify-center gap-1.5 bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white font-bold text-xs px-5 py-2.5 rounded-lg shadow-md transition-all cursor-pointer"
-                                                            >
-                                                                Open Dashboard &rarr;
-                                                            </a>
-                                                        )}
-                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                            DomsHomeLab • d281knilb Media Server
-                                                        </p>
-                                                    </div>
-                                                </div>
+                                            <div className="p-3">
+                                                <EmailPreviewFrame
+                                                    html={renderedBroadcastBodyPreview}
+                                                    subject={renderedBroadcastSubjectPreview}
+                                                    isFullHtmlDocument={broadcastIsHtml && (renderedBroadcastBodyPreview.includes("<html") || renderedBroadcastBodyPreview.includes("<!DOCTYPE"))}
+                                                    maxHeightClassName="max-h-[420px]"
+                                                />
                                             </div>
                                         </div>
                                     </div>
@@ -1789,58 +1755,21 @@ export default function EmailManagement() {
                                     ) : (
                                         /* LIVE TEMPLATE PREVIEW */
                                         <div className="space-y-3">
-                                            <div className="border border-border/80 rounded-xl overflow-hidden shadow-inner bg-slate-100 dark:bg-[#0b0c10]">
+                                            <div className="border border-border/80 rounded-xl overflow-hidden shadow-inner bg-card dark:bg-[#0b0c10]">
                                                 {/* Email Header */}
-                                                <div className="bg-slate-200/90 dark:bg-[#151722] p-3 border-b border-border/60 space-y-1 text-xs font-sans text-slate-700 dark:text-slate-300">
-                                                    <div className="text-slate-900 dark:text-foreground font-semibold text-xs">
+                                                <div className="bg-muted/80 dark:bg-[#151722] p-3 border-b border-border/60 space-y-1 text-xs font-sans text-slate-700 dark:text-slate-300">
+                                                    <div className="text-foreground font-semibold text-xs">
                                                         <strong>Subject:</strong> {renderedTemplateSubjectPreview}
                                                     </div>
                                                 </div>
 
-                                                {/* Email Card Frame */}
-                                                <div className="p-3 sm:p-6 text-xs leading-relaxed max-h-[380px] overflow-y-auto">
-                                                    <div className="max-w-[560px] mx-auto bg-white dark:bg-[#13141f] border border-slate-200 dark:border-white/10 rounded-xl p-4 sm:p-6 shadow-xl space-y-4 text-slate-800 dark:text-slate-200">
-                                                        <div className="flex items-center gap-2 border-b border-slate-200 dark:border-white/10 pb-3">
-                                                            <div className="h-7 w-7 rounded-lg bg-sky-600/10 border border-sky-600/30 dark:bg-sky-500/20 dark:border-sky-500/40 flex items-center justify-center font-black text-sky-600 dark:text-sky-400 text-xs">
-                                                                D
-                                                            </div>
-                                                            <span className="font-bold text-sm tracking-wide text-slate-900 dark:text-white">
-                                                                DOMS<span className="text-sky-600 dark:text-sky-400">HOMELAB</span>
-                                                            </span>
-                                                        </div>
-
-                                                        <h4 className="text-base font-bold text-slate-900 dark:text-white">{renderedTemplateSubjectPreview}</h4>
-
-                                                        <div 
-                                                            className="email-preview-prose prose dark:prose-invert prose-sm max-w-none text-xs leading-relaxed text-slate-700 dark:text-slate-300 [&_a]:text-sky-600 dark:[&_a]:text-sky-400 [&_code]:bg-slate-100 dark:[&_code]:bg-slate-800 [&_code]:text-sky-600 dark:[&_code]:text-sky-300 [&_table]:text-xs [&_table]:w-full [&_table]:table-auto [&_td]:py-1.5 [&_td]:break-words [&_th]:py-1.5 break-words [overflow-wrap:anywhere]"
-                                                            dangerouslySetInnerHTML={{ __html: renderedTemplateBodyPreview }}
-                                                        />
-
-                                                        <div className="p-3 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 border-l-4 border-l-sky-600 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400 text-left space-y-1">
-                                                            <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                                                <span>Note from Dominic:</span>
-                                                            </div>
-                                                            <p className="m-0">
-                                                                To ensure you receive media request alerts, library updates, and account notifications, please add this sender to your contacts or mark emails from <strong>domshomelab.com</strong> as trusted.
-                                                            </p>
-                                                        </div>
-
-                                                        <div className="pt-4 border-t border-slate-200 dark:border-white/10 text-center space-y-2">
-                                                            {(!renderedTemplateBodyPreview.includes("Open Dashboard") && !renderedTemplateBodyPreview.includes("open-dashboard-btn")) && (
-                                                                <a 
-                                                                    href={typeof window !== "undefined" ? window.location.origin : "/"}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
-                                                                    className="inline-flex items-center justify-center gap-1.5 bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white font-bold text-xs px-5 py-2.5 rounded-lg shadow-md transition-all cursor-pointer"
-                                                                >
-                                                                    Open Dashboard &rarr;
-                                                                </a>
-                                                            )}
-                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                                DomsHomeLab • d281knilb Media Server
-                                                            </p>
-                                                        </div>
-                                                    </div>
+                                                {/* Isolated Cross-Platform Email Preview */}
+                                                <div className="p-3">
+                                                    <EmailPreviewFrame
+                                                        html={renderedTemplateBodyPreview}
+                                                        subject={renderedTemplateSubjectPreview}
+                                                        maxHeightClassName="max-h-[420px]"
+                                                    />
                                                 </div>
                                             </div>
                                         </div>
