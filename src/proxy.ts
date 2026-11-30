@@ -105,7 +105,6 @@ export async function proxy(req: NextRequest) {
     if (
       (pathname.startsWith("/admin") ||
        pathname.startsWith("/curation") ||
-       pathname.startsWith("/games") ||
        pathname.startsWith("/tautulli") ||
        pathname.startsWith("/streams") ||
        pathname.startsWith("/api/curation") ||
@@ -165,7 +164,6 @@ export async function proxy(req: NextRequest) {
         pathname.startsWith("/library") || 
         pathname.startsWith("/radarr") || 
         pathname.startsWith("/sonarr") || 
-        pathname.startsWith("/games") || 
         pathname.startsWith("/tautulli") || 
         pathname.startsWith("/streams") || 
         pathname.startsWith("/beta") ||

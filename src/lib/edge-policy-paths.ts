@@ -54,7 +54,6 @@ export const CLOUDFLARE_ADMIN_PATHS: string[] = [
     "/curation*",
     "/tautulli*",
     "/streams*",
-    "/games*",
     "/api/admin*",
     "/api/admin/scripts*",
     "/api/system*",

@@ -4850,7 +4850,6 @@ async function runTestSuite() {
             "library/loading.tsx",
             "tickets/loading.tsx",
             "settings/loading.tsx",
-            "games/loading.tsx",
             "admin/monitoring/loading.tsx",
             "admin/scripts/loading.tsx",
             "admin/tautulli/loading.tsx"
@@ -4867,7 +4866,6 @@ async function runTestSuite() {
             "src/components/seerr/request-manager.tsx",
             "src/components/arr/radarr-client.tsx",
             "src/components/arr/sonarr-client.tsx",
-            "src/components/games/games-vault-client.tsx",
             "src/app/library/page.tsx"
         ];
         for (const relConsumer of emptyStateConsumers) {
@@ -4898,8 +4896,7 @@ async function runTestSuite() {
             "src/components/sent-email-audit-log.tsx",
             "src/components/error-ticket-modal.tsx",
             "src/components/curation/server-guard-rails-modal.tsx",
-            "src/components/curation/plex-poster-picker-modal.tsx",
-            "src/components/games/games-vault-client.tsx"
+            "src/components/curation/plex-poster-picker-modal.tsx"
         ];
         const bannedUiEmojiRe = /[⚡🎬📚📖🎧🧸📌🧪🛡📋💡🌐📉✨💬🔥🚨🏡📱🔁🤖⏱👑🧒⭐👶📁🔄📤📥🎨📍🧬🥞📄🎫🎯⚠🗑🔍✅]/u;
         for (const relComp of emojiFreeComponents) {
@@ -5552,12 +5549,10 @@ async function runTestSuite() {
     });
 
     // =========================================================================
-    // SUITE 32: LAN HTTP Cookie Fix, Game Vault Platform Filtering & Ownfoil
+    // SUITE 32: LAN HTTP Cookie Fix, Settings MediaApp Form & Radix Select
     // =========================================================================
-    await assertTest("Suite 32: LAN HTTP Cookie Fix, Game Vault & Ownfoil", async () => {
+    await assertTest("Suite 32: LAN HTTP Cookie Fix, Settings MediaApp Form & Radix Select", async () => {
         const { isPrivateOrLocalHostHeader } = await import("../src/lib/session-cookie");
-        const { evaluateProwlarrGameRelease, getPlatformBySlug } = await import("../src/lib/games/platforms");
-        const { evaluateSabCategoryStatus, moveCompletedGameFilesIfMounted, resolveCompletedGameSourceDir, resolveGameDestinationPath, scanLocalGamesLibrary } = await import("../src/lib/games/downloads");
 
         // 1. LAN IPv4 / local host detection for HTTP cookie delivery (e.g. http://192.168.1.87:3034)
         for (const lanHost of ["192.168.1.87:3034", "192.168.10.246", "10.0.0.15:3000", "172.16.4.2:3034", "localhost:3000", "127.0.0.1:3034", "tower.local:3034"]) {
@@ -5571,260 +5566,7 @@ async function runTestSuite() {
             }
         }
 
-        // 2. /games strict Admin-only edge policy & proxy gating
-        if (!matchesCloudflareAdmin("/games") || matchesCloudflareSuperUser("/games") || matchesCloudflareBypass("/games")) {
-            throw new Error("/games must be strictly covered by CLOUDFLARE_ADMIN_PATHS");
-        }
-
-        // 3. Nintendo Switch platform strictness & Prowlarr release scoring
-        const switchCfg = getPlatformBySlug("nintendo-switch");
-        if (switchCfg.nintendoSystemCode !== "hac") {
-            throw new Error(`Expected Switch system code 'hac', got ${switchCfg.nintendoSystemCode}`);
-        }
-        const goodSwitchRel = evaluateProwlarrGameRelease(
-            {
-                title: "Mario Kart 8 Deluxe [0100152000022000][NSW][NSZ]",
-                downloadUrl: "https://prowlarr.local/1/download?id=1",
-                indexer: "NZBgeek",
-                size: 7_200_000_000,
-                protocol: "usenet",
-            },
-            "Mario Kart 8 Deluxe",
-            "nintendo-switch"
-        );
-        if (goodSwitchRel.matchQuality !== "match" || goodSwitchRel.formatTag !== "NSZ") {
-            throw new Error(`Expected Switch NSZ release to match, got ${JSON.stringify(goodSwitchRel)}`);
-        }
-
-        const wrongPlatRel = evaluateProwlarrGameRelease(
-            {
-                title: "God of War Ragnarok PS5 [FPKG] ElAmigos",
-                downloadUrl: "https://prowlarr.local/1/download?id=2",
-                indexer: "NZBgeek",
-                size: 90_000_000_000,
-                protocol: "usenet",
-            },
-            "Mario Kart 8 Deluxe",
-            "nintendo-switch"
-        );
-        if (wrongPlatRel.matchQuality !== "mismatch") {
-            throw new Error(`Expected wrong-platform PS5 release to be mismatch for Switch, got ${JSON.stringify(wrongPlatRel)}`);
-        }
-
-        // Diacritic folding + hyphenated initials (e.g. Pokémon Legends: Z-A) + Switch 800 update Title ID detection
-        const zaBase = evaluateProwlarrGameRelease(
-            {
-                title: "Pokemon.Legends.Z-A.[0100F43008C44000][v0].NSZ",
-                downloadUrl: "https://prowlarr.local/1/download?id=3",
-                indexer: "NZBgeek",
-                size: 4_500_000_000,
-                protocol: "usenet",
-            },
-            "Pokémon Legends: Z-A",
-            "nintendo-switch"
-        );
-        const zaCompact = evaluateProwlarrGameRelease(
-            {
-                title: "Pokemon Legends ZA NSW NSP",
-                downloadUrl: "https://prowlarr.local/1/download?id=4",
-                indexer: "NZBgeek",
-                size: 4_500_000_000,
-                protocol: "usenet",
-            },
-            "Pokémon Legends: Z-A",
-            "nintendo-switch"
-        );
-        if (zaBase.matchQuality !== "match" || zaBase.isUpdateOrDlc || zaCompact.matchQuality !== "match") {
-            throw new Error(`Expected ASCII/hyphenated Pokémon Legends: Z-A base releases to match, got ${JSON.stringify({ zaBase, zaCompact })}`);
-        }
-        const letsGoMatch = evaluateProwlarrGameRelease(
-            {
-                title: "Pokemon.Lets.Go.Pikachu.NSW.NSP",
-                downloadUrl: "https://prowlarr.local/1/download?id=4b",
-                indexer: "NZBgeek",
-                size: 4_300_000_000,
-                protocol: "usenet",
-            },
-            "Pokémon: Let's Go, Pikachu!",
-            "nintendo-switch"
-        );
-        if (letsGoMatch.matchQuality !== "match") {
-            throw new Error(`Expected apostrophe/punctuation title 'Pokémon: Let's Go, Pikachu!' to match, got ${JSON.stringify(letsGoMatch)}`);
-        }
-        const galaxyBundleMatch = evaluateProwlarrGameRelease(
-            {
-                title: "Super.Mario.Galaxy.2.NSW.NSP",
-                downloadUrl: "https://prowlarr.local/1/download?id=4c",
-                indexer: "NZBgeek",
-                size: 2_200_000_000,
-                protocol: "usenet",
-            },
-            "Super Mario Galaxy + Super Mario Galaxy 2",
-            "nintendo-switch"
-        );
-        if (galaxyBundleMatch.matchQuality !== "match") {
-            throw new Error(`Expected '+' bundle title 'Super Mario Galaxy + Super Mario Galaxy 2' to match sub-title release, got ${JSON.stringify(galaxyBundleMatch)}`);
-        }
-
-        // 3d. Ownfoil v2 GraphQL scanLibrary + TitleConnection probe check
-        const httpMod = await import("http");
-        const { triggerOwnfoilLibraryScan, probeOwnfoilLive } = await import("../src/lib/games/ownfoil");
-        const ownfoilMock = httpMod.createServer((req, res) => {
-            if (req.url === "/api/graphql" && req.method === "POST") {
-                let body = "";
-                req.on("data", (c) => (body += c));
-                req.on("end", () => {
-                    res.setHeader("Content-Type", "application/json");
-                    if (body.includes("scanLibrary")) {
-                        res.end(JSON.stringify({ data: { scanLibrary: { id: "1", status: "QUEUED" } } }));
-                    } else {
-                        res.end(JSON.stringify({
-                            data: {
-                                titles: { items: [{ name: "Animal Crossing: New Horizons" }] },
-                                libraries: [{ path: "/switch_games" }],
-                            },
-                        }));
-                    }
-                });
-                return;
-            }
-            if (req.url === "/api/library/scan") {
-                res.statusCode = 405;
-                res.end("Method Not Allowed");
-                return;
-            }
-            res.statusCode = 404;
-            res.end("Not Found");
-        });
-        await new Promise<void>((resolve) => ownfoilMock.listen(0, "127.0.0.1", resolve));
-        const mockAddr: any = ownfoilMock.address();
-        try {
-            const scanRes = await triggerOwnfoilLibraryScan({
-                id: "mock-ownfoil",
-                name: "Mock Ownfoil",
-                baseUrl: `http://127.0.0.1:${mockAddr.port}`,
-                externalUrl: null,
-                credentials: "",
-            });
-            if (!scanRes.success || !scanRes.message.includes("GraphQL")) {
-                throw new Error(`Expected Ownfoil v2 scanLibrary GraphQL trigger to succeed cleanly, got ${JSON.stringify(scanRes)}`);
-            }
-        } finally {
-            ownfoilMock.close();
-        }
-        const switchUpdateOnly = evaluateProwlarrGameRelease(
-            {
-                title: "Animal Crossing New Horizons [01006F8002326800][v2031616].NSP",
-                downloadUrl: "https://prowlarr.local/1/download?id=5",
-                indexer: "NZBgeek",
-                size: 4_569_893_659,
-                protocol: "usenet",
-            },
-            "Animal Crossing: New Horizons",
-            "nintendo-switch"
-        );
-        const switchNumericUpdate = evaluateProwlarrGameRelease(
-            {
-                title: "v-animal crossing new horizons v2031616",
-                downloadUrl: "https://prowlarr.local/1/download?id=5b",
-                indexer: "NzbPlanet",
-                size: 4_400_000_000,
-                protocol: "usenet",
-            },
-            "Animal Crossing: New Horizons",
-            "nintendo-switch"
-        );
-        const mangaFalseHit = evaluateProwlarrGameRelease(
-            {
-                title: "VIZ.Media-Animal.Crossing.New.Horizons.Vol.11.2026.HYBRID.MANGA",
-                downloadUrl: "https://prowlarr.local/1/download?id=5c",
-                indexer: "NZBgeek",
-                size: 83_000_000,
-                protocol: "usenet",
-                categories: [7030],
-            },
-            "Animal Crossing: New Horizons",
-            "nintendo-switch"
-        );
-        if (!switchUpdateOnly.isUpdateOrDlc || !switchNumericUpdate.isUpdateOrDlc || mangaFalseHit.matchQuality !== "mismatch") {
-            throw new Error(`Expected Switch updates to be flagged and Manga to be mismatch, got ${JSON.stringify({ switchUpdateOnly, switchNumericUpdate, mangaFalseHit })}`);
-        }
-
-        // 3b. SABnzbd category verification detects missing category vs configured category directory
-        const sabCats = [
-            { name: "movies", dir: "/downloads/movies" },
-            { name: "tv", dir: "/downloads/tv" },
-            { name: "switch", dir: "/games/switch" },
-        ];
-        const missingCheck = evaluateSabCategoryStatus(sabCats, "games");
-        if (missingCheck.exists) {
-            throw new Error("Expected 'games' to be flagged as missing when only movies/tv/switch exist");
-        }
-        const validCheck = evaluateSabCategoryStatus(sabCats, "switch");
-        if (!validCheck.exists || validCheck.matchedDir !== "/games/switch") {
-            throw new Error(`Expected 'switch' category match with dir '/games/switch', got ${JSON.stringify(validCheck)}`);
-        }
-
-        // 3c. Books-style downloadsPath job resolution + Ownfoil auto-detected destination
-        const os = await import("os");
-        const tmpGameRoot = fs.mkdtempSync(path.join(os.tmpdir(), "portalarr_game_paths_"));
-        try {
-            const dlCatJob = path.join(tmpGameRoot, "downloads", "complete", "switch", "Mario.Kart.8.NSW");
-            const ownfoilLibDir = path.join(tmpGameRoot, "games_library");
-            fs.mkdirSync(dlCatJob, { recursive: true });
-            fs.mkdirSync(ownfoilLibDir, { recursive: true });
-            fs.writeFileSync(path.join(dlCatJob, "MarioKart8.nsz"), "mock-nsz");
-
-            const resolvedSrc = resolveCompletedGameSourceDir({
-                sabStorage: "/remote_sab_container/complete/switch/Mario.Kart.8.NSW",
-                downloadsPath: path.join(tmpGameRoot, "downloads"),
-                sabCategory: "switch",
-                releaseTitle: "Mario.Kart.8.NSW",
-                gameTitle: "Mario Kart 8",
-            });
-            if (resolvedSrc !== dlCatJob) {
-                throw new Error(`Expected fallback source "${dlCatJob}", got "${resolvedSrc}"`);
-            }
-
-            const resolvedDest = resolveGameDestinationPath({
-                configuredGamesLibraryPath: "",
-                ownfoilLibraryPaths: ["/nonexistent/remote", ownfoilLibDir],
-            });
-            if (resolvedDest.path !== ownfoilLibDir || resolvedDest.source !== "Ownfoil Library (Auto)") {
-                throw new Error(`Expected Ownfoil auto-detected destination "${ownfoilLibDir}", got ${JSON.stringify(resolvedDest)}`);
-            }
-
-            const switchShareDir = path.join(tmpGameRoot, "switch_games");
-            fs.mkdirSync(switchShareDir, { recursive: true });
-            const resolvedMount = resolveGameDestinationPath({
-                configuredGamesLibraryPath: "",
-                ownfoilLibraryPaths: [],
-                extraCandidatePaths: ["/nonexistent/switch_games", switchShareDir],
-            });
-            if (resolvedMount.path !== switchShareDir || resolvedMount.source !== "Container Mount (Auto)") {
-                throw new Error(`Expected mount auto-detected destination "${switchShareDir}", got ${JSON.stringify(resolvedMount)}`);
-            }
-
-            // Moving completed game from /downloads cache to /switch_games array removes cache copy and scans library
-            const movedCount = moveCompletedGameFilesIfMounted(resolvedSrc, switchShareDir, path.join(tmpGameRoot, "downloads"));
-            if (movedCount !== 1) {
-                throw new Error(`Expected 1 moved game file, got ${movedCount}`);
-            }
-            if (fs.existsSync(path.join(dlCatJob, "MarioKart8.nsz"))) {
-                throw new Error("Expected source game file in cache downloads dir to be removed after move");
-            }
-            if (!fs.existsSync(path.join(switchShareDir, "MarioKart8.nsz"))) {
-                throw new Error("Expected moved game file inside /switch_games destination");
-            }
-            const scanned = scanLocalGamesLibrary(switchShareDir);
-            if (scanned.files.length !== 1 || !scanned.normalizedTitles.includes("mariokart8")) {
-                throw new Error(`Expected local /switch_games library scan to detect 'mariokart8', got ${JSON.stringify(scanned)}`);
-            }
-        } finally {
-            fs.rmSync(tmpGameRoot, { recursive: true, force: true });
-        }
-
-        // 4. Settings MediaApp form & Radix Select stability checks
+        // 2. Settings MediaApp form & Radix Select stability checks
         const settingsSrc = fs.readFileSync(path.join(process.cwd(), "src/app/settings/page.tsx"), "utf8");
         if (settingsSrc.includes('new-app-${newAppType')) {
             throw new Error("MediaApp form key must not depend on newAppType or Radix Select remounts and crashes");
@@ -5832,28 +5574,6 @@ async function runTestSuite() {
         const selectUiSrc = fs.readFileSync(path.join(process.cwd(), "src/components/ui/select.tsx"), "utf8");
         if (selectUiSrc.includes('position = "item-aligned"') || !selectUiSrc.includes('position = "popper"')) {
             throw new Error("SelectContent must default to popper positioning on React 19 to avoid Radix SelectItemAlignedPosition onPlaced #185 loops");
-        }
-
-        // 5. GameRequest DB persistence round-trip
-        const createdReq = await prisma.gameRequest.create({
-            data: {
-                title: "Metroid Dread",
-                platform: "Nintendo Switch",
-                platformSlug: "nintendo-switch",
-                status: "Downloading",
-                releaseTitle: "Metroid Dread [NSZ]",
-                indexer: "NZBgeek",
-                downloadProgress: 42,
-                requestedBy: "dom",
-            }
-        });
-        try {
-            const loaded = await prisma.gameRequest.findUnique({ where: { id: createdReq.id } });
-            if (!loaded || loaded.platformSlug !== "nintendo-switch" || loaded.downloadProgress !== 42) {
-                throw new Error("GameRequest persistence check failed");
-            }
-        } finally {
-            await prisma.gameRequest.delete({ where: { id: createdReq.id } }).catch(() => {});
         }
     });
 
