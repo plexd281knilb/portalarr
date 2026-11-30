@@ -3415,6 +3415,48 @@ async function runTestSuite() {
                 throw new Error(`wrapInPortalarrEmailLayout should not duplicate Open Dashboard button when present inline (found ${occurrences} occurrences)`);
             }
 
+            // 6b. Cross-platform email compatibility & dark/light/Outlook/preview parity checks
+            const { buildPreviewEmailHtml } = await import("../src/lib/email-layout");
+            const requiredLayoutTokens = [
+                "<!--[if mso]>",
+                "x-apple-disable-message-reformatting",
+                "background-color: #0f172a;",
+                "[data-ogsc]",
+                "[data-ogsb]",
+                ".email-card strong",
+                ".email-card pre",
+                "#7f1d1d",
+                "#5b21b6",
+                "#047857",
+            ];
+            for (const tok of requiredLayoutTokens) {
+                if (!testEmailHtml.includes(tok)) {
+                    throw new Error(`wrapInPortalarrEmailLayout missing cross-platform token: ${tok}`);
+                }
+            }
+            const lightPreviewDoc = buildPreviewEmailHtml(testEmailHtml, "light");
+            const darkPreviewDoc = buildPreviewEmailHtml(testEmailHtml, "dark");
+            const outlookPreviewDoc = buildPreviewEmailHtml(testEmailHtml, "outlook-dark");
+            if (!lightPreviewDoc.includes("color-scheme: light !important") || !darkPreviewDoc.includes("force-email-dark") || !outlookPreviewDoc.includes('data-ogsc="1"')) {
+                throw new Error("buildPreviewEmailHtml failed viewing-style mode simulation checks");
+            }
+            const ticketReplyRendered = await renderEmailTemplate("ticket_update", {
+                name: "TestUser",
+                email: "test@example.com",
+                status: "Completed",
+                issue: "Sample issue",
+                adminCommentBlock: '<div style="background-color: #f0fdf4;"><strong>Admin Reply:</strong><br/>Fixed<script>alert(1)</script></div>',
+                appUrl: "https://home.domshomelab.com"
+            });
+            if (!ticketReplyRendered.html.includes("<strong>Admin Reply:</strong>") || ticketReplyRendered.html.includes("<script>")) {
+                throw new Error("renderEmailTemplate must render sanitized HTML for adminCommentBlock without escaping tags or allowing scripts");
+            }
+            const emailMgmtSrc = fs.readFileSync(path.join(process.cwd(), "src/components/email-management.tsx"), "utf8");
+            const sentAuditSrc = fs.readFileSync(path.join(process.cwd(), "src/components/sent-email-audit-log.tsx"), "utf8");
+            if (!emailMgmtSrc.includes("EmailPreviewFrame") || !sentAuditSrc.includes("EmailPreviewFrame") || !accessPageContent.includes("EmailPreviewFrame")) {
+                throw new Error("All email preview surfaces (email-management, sent-email-audit-log, access-settings-client) must use isolated EmailPreviewFrame");
+            }
+
             // 7. Comprehensive audit: verify ALL user-facing email templates NEVER reference admin-isolated paths
             const adminPrefixes = ["/settings", "/admin", "/curation", "/tautulli", "/streams"];
             for (const tpl of DEFAULT_EMAIL_TEMPLATES) {

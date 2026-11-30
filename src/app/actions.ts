@@ -52,6 +52,7 @@ import {
     DEFAULT_EMAIL_TEMPLATES, 
     getDefaultEmailTemplate, 
     wrapInPortalarrEmailLayout, 
+    interpolateEmailVariables,
     resolveSenderAddress, 
     getTemplateSenderCategory,
     resolveEmailProviderConfig,
@@ -2165,16 +2166,9 @@ export async function sendTestEmailTemplateAction(id: string, customSubject?: st
         }
     }
 
-    const URL_VAR_KEYS = new Set(["appUrl", "loginUrl", "accessUrl", "actionUrl", "billingUrl"]);
-    for (const [k, val] of Object.entries(mockVars)) {
-        const placeholder = `{${k}}`;
-        const safeSub = String(val ?? "").replace(/[\r\n]+/g, " ");
-        const safeBody = URL_VAR_KEYS.has(k)
-            ? escapeHtml(sanitizeHttpUrl(val) || val)
-            : escapeHtml(val);
-        subject = subject.split(placeholder).join(safeSub);
-        body = body.split(placeholder).join(safeBody);
-    }
+    const interpolated = interpolateEmailVariables(subject, body, mockVars);
+    subject = interpolated.subject;
+    body = interpolated.body;
 
     const isFullDoc = body.includes("<html") || body.includes("<!DOCTYPE");
     const html = isFullDoc ? body : wrapInPortalarrEmailLayout({
@@ -2329,19 +2323,9 @@ export async function sendBroadcastEmailAction(payload: {
             counts: sharedCounts
         });
 
-        let personalizedSubject = payload.subject;
-        let personalizedBody = payload.body;
-
-        const URL_VAR_KEYS = new Set(["appUrl", "loginUrl", "accessUrl", "actionUrl", "billingUrl"]);
-        for (const [k, v] of Object.entries(userVars)) {
-            const placeholder = `{${k}}`;
-            const safeSub = String(v ?? "").replace(/[\r\n]+/g, " ");
-            const safeBody = URL_VAR_KEYS.has(k)
-                ? escapeHtml(sanitizeHttpUrl(v) || v)
-                : escapeHtml(v);
-            personalizedSubject = personalizedSubject.split(placeholder).join(safeSub);
-            personalizedBody = personalizedBody.split(placeholder).join(safeBody);
-        }
+        const interpolated = interpolateEmailVariables(payload.subject, payload.body, userVars);
+        const personalizedSubject = interpolated.subject;
+        const personalizedBody = interpolated.body;
 
         const personalizedHtml = isFullDoc ? personalizedBody : wrapInPortalarrEmailLayout({
             title: personalizedSubject,
@@ -2420,19 +2404,11 @@ export async function sendTestBroadcastEmailAction(payload: { subject: string; b
         appUrl
     });
 
-    let personalizedSubject = payload.subject || "DomsHomeLab Broadcast Test";
-    let personalizedBody = payload.body || "<p>This is a test broadcast email message.</p>";
-
-    const URL_VAR_KEYS = new Set(["appUrl", "loginUrl", "accessUrl", "actionUrl", "billingUrl"]);
-    for (const [k, v] of Object.entries(mockVars)) {
-        const placeholder = `{${k}}`;
-        const safeSub = String(v ?? "").replace(/[\r\n]+/g, " ");
-        const safeBody = URL_VAR_KEYS.has(k)
-            ? escapeHtml(sanitizeHttpUrl(v) || v)
-            : escapeHtml(v);
-        personalizedSubject = personalizedSubject.split(placeholder).join(safeSub);
-        personalizedBody = personalizedBody.split(placeholder).join(safeBody);
-    }
+    const { subject: personalizedSubject, body: personalizedBody } = interpolateEmailVariables(
+        payload.subject || "DomsHomeLab Broadcast Test",
+        payload.body || "<p>This is a test broadcast email message.</p>",
+        mockVars
+    );
 
     const isFullDoc = payload.isCustomHtml && (personalizedBody.includes("<html") || personalizedBody.includes("<!DOCTYPE"));
     const personalizedHtml = isFullDoc ? personalizedBody : wrapInPortalarrEmailLayout({
@@ -4771,7 +4747,7 @@ export async function updateTicketStatus(id: string, status: string, adminCommen
         
         if (settings?.smtpHost && settings?.smtpUser && settings?.emailNotificationsEnabled !== false && settings?.notifySupportTickets !== false) {
             const appUrl = await getAppUrl();
-            const adminCommentBlock = adminComment ? `<div style="background-color: #f0fdf4; border-left: 4px solid #22c55e; padding: 12px; margin: 16px 0;"><strong>Admin Reply:</strong><br/>${adminComment}</div>` : "";
+            const adminCommentBlock = adminComment ? `<div style="background-color: #f0fdf4; border-left: 4px solid #22c55e; padding: 12px; margin: 16px 0; border-radius: 4px; color: #166534;"><strong>Admin Reply:</strong><br/>${escapeHtml(adminComment).replace(/\r?\n/g, "<br/>")}</div>` : "";
             const { subject, html } = await renderEmailTemplate("ticket_update", {
                 name: ticket.name,
                 email: ticket.email,
@@ -9176,7 +9152,7 @@ export async function submitAutoErrorTicketAction(errorPayload: {
                 const adminRecipients = await resolveAdminNotificationEmails(settings);
                 if (adminRecipients.length > 0) {
                     const appUrl = await getAppUrl();
-                    const userNoteBlock = errorPayload.customNote ? `<div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #fca5a5;"><strong>User Note:</strong> ${errorPayload.customNote}</div>` : "";
+                    const userNoteBlock = errorPayload.customNote ? `<div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #fca5a5;"><strong>User Note:</strong> ${escapeHtml(errorPayload.customNote)}</div>` : "";
 
                     const { subject, html } = await renderEmailTemplate("ticket_error_alert", {
                         name,
@@ -9451,7 +9427,7 @@ export async function submitPageFixSuggestionAction(payload: PageFixSuggestionPa
                         pageUrl: payload.pageUrl,
                         errorTitle: `Page Fix Suggested: ${payload.summary}`,
                         errorMessage: `${payload.category} on ${pageInfo.title}\n\n${payload.description}`,
-                        userNoteBlock: `<div style="margin-top: 10px; padding: 10px; background-color: #f8fafc; border-left: 3px solid #6366f1;"><strong>Category:</strong> ${payload.category}<br/><strong>Page:</strong> ${payload.pageUrl}</div>`,
+                        userNoteBlock: `<div style="margin-top: 10px; padding: 10px; background-color: #f8fafc; border-left: 3px solid #6366f1; border-radius: 4px;"><strong>Category:</strong> ${escapeHtml(payload.category)}<br/><strong>Page:</strong> ${escapeHtml(payload.pageUrl)}</div>`,
                         ticketsUrl,
                         appUrl
                     });

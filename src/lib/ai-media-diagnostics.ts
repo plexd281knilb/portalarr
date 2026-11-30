@@ -2109,7 +2109,9 @@ ${params.recommendation}
                     pageUrl: "/",
                     errorTitle: `AI Escalation: ${params.title || "Media Issue"}`,
                     errorMessage: formattedIssue,
-                    userNoteBlock: params.recommendation,
+                    userNoteBlock: params.recommendation
+                        ? `<div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #fca5a5;"><strong>Recommendation:</strong> ${String(params.recommendation).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>`
+                        : "",
                     ticketsUrl: `${appUrl}/admin/tickets`,
                     appUrl
                 });

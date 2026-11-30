@@ -18,7 +18,7 @@ import {
     Clock, User, ArrowLeft, ArrowRight, ExternalLink, Sparkles, Filter
 } from "lucide-react";
 import { format } from "date-fns";
-import { sanitizeRichHtml } from "@/lib/security";
+import { EmailPreviewFrame } from "@/components/email-preview-frame";
 
 interface SentEmailAuditLogProps {
     onCountChange?: (count: number) => void;
@@ -696,12 +696,11 @@ export default function SentEmailAuditLog({ onCountChange }: SentEmailAuditLogPr
                             {modalViewTab === "preview" && (
                                 <div className="space-y-3">
                                     {selectedEmail.html ? (
-                                        <div className="rounded-xl border border-border/70 dark:border-white/10 bg-white overflow-hidden p-4 text-black shadow-inner min-h-[320px]">
-                                            <div
-                                                dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(selectedEmail.html) }}
-                                                className="prose prose-sm max-w-none text-slate-800"
-                                            />
-                                        </div>
+                                        <EmailPreviewFrame
+                                            html={selectedEmail.html}
+                                            subject={selectedEmail.subject}
+                                            maxHeightClassName="max-h-[460px]"
+                                        />
                                     ) : (
                                         <div className="p-6 rounded-xl bg-muted/60 dark:bg-black/40 border border-border/40 text-xs text-muted-foreground text-center">
                                             No HTML body stored for this message. Showing plaintext snippet below:

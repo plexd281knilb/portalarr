@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
-import { sanitizeRichHtml } from "@/lib/security";
+import { EmailPreviewFrame } from "@/components/email-preview-frame";
 import { UnsavedChangesPrompt, CustomPendingNavigation } from "@/components/ui/unsaved-changes-prompt";
 import { 
     getAppUsers, 
@@ -6222,13 +6222,17 @@ export default function AccessSettingsPage({ initialTab, onTabChange }: AccessSe
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="flex-1 overflow-y-auto p-4 space-y-3">
-                                <div className="rounded-xl border border-border/40 bg-white text-black p-4 overflow-x-auto min-h-[250px]">
-                                    {p.html ? (
-                                        <div dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(p.html) }} />
-                                    ) : (
-                                        <pre className="text-xs whitespace-pre-wrap font-sans text-gray-800">{p.text || "No preview content available."}</pre>
-                                    )}
-                                </div>
+                                {p.html ? (
+                                    <EmailPreviewFrame
+                                        html={p.html}
+                                        subject={p.subject || emailPreviewApproval.title}
+                                        maxHeightClassName="max-h-[500px]"
+                                    />
+                                ) : (
+                                    <div className="rounded-xl border border-border/40 bg-muted/40 dark:bg-black/30 p-4 overflow-x-auto min-h-[250px]">
+                                        <pre className="text-xs whitespace-pre-wrap font-sans text-foreground">{p.text || "No preview content available."}</pre>
+                                    </div>
+                                )}
                             </CardContent>
                             <div className="p-4 border-t border-border/40 flex items-center justify-between shrink-0 bg-card dark:bg-[#0d0d12]">
                                 <Button
