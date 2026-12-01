@@ -1016,6 +1016,76 @@ async function runTestSuite() {
                 throw new Error(`Expected extended trial with old cycleTarget to be due_today, got ${extendedTrialInfo.status}`);
             }
 
+            // Calendar-day renewal reminder boundary checks (prevents 23:59:59.999 + Math.ceil off-by-one)
+            const dec31Expiry = new Date(2026, 11, 31, 23, 59, 59, 999);
+            const dec1Now = new Date(2026, 11, 1, 11, 51, 50);
+            const dec31Member = {
+                id: "dec31-rem-test",
+                username: "dec31member",
+                role: "USER",
+                status: "APPROVED",
+                subscriptionCadence: "YEARLY",
+                subscriptionEndsAt: dec31Expiry,
+                paymentTransactions: []
+            };
+            const dec1PaidCheck = isUserSubscriptionPaidForCycle({
+                user: dec31Member,
+                now: dec1Now,
+                maxMilestoneDays: 30
+            });
+            if (dec1PaidCheck.isPaid) {
+                throw new Error(`Expected Dec 31 member checked on Dec 1 (30d notice) to have isPaid=false, got true (${dec1PaidCheck.reason})`);
+            }
+            const dec1ReminderInfo = getNextRenewalReminderInfo({
+                user: dec31Member,
+                settings: { yearlyRenewalReminderDays: "30, 14, 3, 1" },
+                now: dec1Now
+            });
+            if (
+                dec1ReminderInfo.status !== "due_today" ||
+                dec1ReminderInfo.daysRemaining !== 30 ||
+                dec1ReminderInfo.nextMilestoneDays !== 30 ||
+                dec1ReminderInfo.daysUntilNextReminder !== 0
+            ) {
+                throw new Error(`Expected Dec 1 check for Dec 31 expiry to be due_today (30d remaining), got ${JSON.stringify(dec1ReminderInfo)}`);
+            }
+
+            const nov30Now = new Date(2026, 10, 30, 11, 51, 50);
+            const nov30ReminderInfo = getNextRenewalReminderInfo({
+                user: dec31Member,
+                settings: { yearlyRenewalReminderDays: "30, 14, 3, 1" },
+                now: nov30Now
+            });
+            if (
+                nov30ReminderInfo.status !== "paid" ||
+                nov30ReminderInfo.daysRemaining !== 31 ||
+                nov30ReminderInfo.daysUntilNextReminder !== 1 ||
+                !nov30ReminderInfo.nextReminderDate ||
+                nov30ReminderInfo.nextReminderDate.getMonth() !== 11 ||
+                nov30ReminderInfo.nextReminderDate.getDate() !== 1 ||
+                !nov30ReminderInfo.details.includes("in 1 day)")
+            ) {
+                throw new Error(`Expected Nov 30 check for Dec 31 expiry to schedule Dec 1 in 1 day, got ${JSON.stringify(nov30ReminderInfo)}`);
+            }
+
+            const sameDayActiveInfo = getNextRenewalReminderInfo({
+                user: dec31Member,
+                settings: { yearlyRenewalReminderDays: "30, 14, 3, 1" },
+                now: new Date(2026, 11, 31, 10, 0, 0)
+            });
+            if (sameDayActiveInfo.status !== "due_today" || sameDayActiveInfo.daysRemaining !== 1) {
+                throw new Error(`Expected same-day active Dec 31 expiry to be due_today with 1 day remaining, got ${JSON.stringify(sameDayActiveInfo)}`);
+            }
+
+            const pastExpiryInfo = getNextRenewalReminderInfo({
+                user: dec31Member,
+                settings: { yearlyRenewalReminderDays: "30, 14, 3, 1" },
+                now: new Date(2027, 0, 1, 0, 0, 1)
+            });
+            if (pastExpiryInfo.status !== "expired" || pastExpiryInfo.daysRemaining > 0) {
+                throw new Error(`Expected past-expiry Dec 31 member on Jan 1 to be expired, got ${JSON.stringify(pastExpiryInfo)}`);
+            }
+
             // Q4 early renewal for Dec 31 active member must advance full extra year (2026 -> 2028, NOT 2027)
             const q4EarlyRenewal = calculateAlignedExpiryDate({
                 paymentDate: new Date("2026-11-16T12:00:00Z"),

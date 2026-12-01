@@ -1379,6 +1379,7 @@ export async function sendSubscriptionRenewalRemindersInternal(): Promise<{
     const { 
         parseReminderDays, 
         getDueReminderMilestone, 
+        getSubscriptionDaysRemaining,
         isUserSubscriptionPaidForCycle,
         DEFAULT_YEARLY_REMINDER_DAYS,
         DEFAULT_MONTHLY_REMINDER_DAYS
@@ -1428,8 +1429,7 @@ export async function sendSubscriptionRenewalRemindersInternal(): Promise<{
         }
 
         const expiryDate = new Date(member.subscriptionEndsAt);
-        const msRemaining = expiryDate.getTime() - now.getTime();
-        const daysRemaining = Math.ceil(msRemaining / (24 * 60 * 60 * 1000));
+        const daysRemaining = getSubscriptionDaysRemaining(expiryDate, now);
 
         // Determine plan cadence (recognizes Jan 1 or Dec 31 as annual cycle boundary when subscriptionCadence is unset)
         const isAnnualBoundary =
@@ -1564,8 +1564,7 @@ export async function sendSubscriptionRenewalRemindersInternal(): Promise<{
         for (const tUser of expiringTrials) {
             if (!tUser.email || !tUser.trialEndsAt) continue;
             const tExpiry = new Date(tUser.trialEndsAt);
-            const msLeft = tExpiry.getTime() - now.getTime();
-            const daysLeft = Math.ceil(msLeft / (24 * 60 * 60 * 1000));
+            const daysLeft = getSubscriptionDaysRemaining(tExpiry, now);
 
             if (daysLeft <= 0 || daysLeft > 3) continue;
 
