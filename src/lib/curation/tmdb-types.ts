@@ -145,6 +145,12 @@ export function isKidsSafeRating(rating?: string | null): boolean {
     return clean === "G" || clean === "PG" || clean === "TV-Y" || clean === "TV-Y7" || clean === "TV-G" || clean === "TV-PG" || clean === "ALL" || clean === "EC" || clean === "E";
 }
 
+export function isKidsApprovalRequiredRating(rating?: string | null): boolean {
+    if (!rating) return false;
+    const clean = rating.trim().toUpperCase().replace(/^US[:\/]/, "").trim();
+    return clean === "PG-13" || clean === "PG13" || clean === "12" || clean === "12A" || clean === "12+" || clean === "13" || clean === "13+";
+}
+
 const ADULT_KEYWORDS_REGEX = /\b(sex|sexy|sexual\w*|erotic\w*|erotica|porn\w*|porno\w*|nude|nudity|naked|intercourse|fetish\w*|bdsm|hentai|orgasm\w*|masturbat\w*|escort\w*|hooker\w*|brothel\w*|stripper\w*|gangbang|hardcore|softcore|incest\w*|voyeur\w*|voyeurism|lust\w*|penis|vagina|boobs|tits|blowjob\w*|anal|milf|dildo|ejaculat\w*|swinger\w*|prostitut\w*|whore\w*|slasher|torture|bloodbath|massacre|serial killer|cocaine|heroin|meth\b|cartel|obscene|affair\w*|mistress\w*|sensual\w*|adultery|bed scene|seduction|steamy|taboo|cuckold|pink film|roman porno|jav\b|av idol|nympho\w*|sugar daddy|sugar baby|massage parlor|sex film|peeping tom|sensual massage)\b/i;
 
 const EROTIC_VOD_TITLE_REGEX = /\b(obscene|erotic|sensual affair|secret bed|young mother \d|boarding house \d|neighbor'?s wife|unfaithful wife|female host \d|private tutor \d|dangerous affair|tasty sister|delicious sex|erotic island)\b/i;
@@ -246,4 +252,32 @@ export function isKidsSectionEligible(item: TmdbMediaItem): boolean {
 
 export function filterKidsSafeMedia(items: TmdbMediaItem[]): TmdbMediaItem[] {
     return items.filter(isKidsSectionEligible);
+}
+
+/**
+ * Search-only Kids & Family filter:
+ * Keeps all strict G/PG/Family results from `isKidsSectionEligible`, AND allows
+ * PG-13 / teen-approval titles (e.g. Marvel / Thor: Ragnarok) so Kids search can surface them
+ * while server submission enforces admin approval (`PENDING`) for non-admin accounts.
+ * Adult/mature ratings (R, TV-MA, TV-14, 16+, 18+, NR/Unrated, NC-17), adult keywords,
+ * and Horror (genre 27) remain strictly excluded.
+ */
+export function isKidsSearchEligible(item: TmdbMediaItem): boolean {
+    if (!item) return false;
+    if (isKidsSectionEligible(item)) return true;
+
+    if (!isMediaAllowedGlobally(item)) return false;
+    if (isAdultOrMatureRating(item.certification)) return false;
+    if (containsAdultWords(item.title) || containsAdultWords(item.originalTitle) || containsAdultWords(item.overview)) {
+        return false;
+    }
+
+    const genreIds = item.genreIds || [];
+    if (genreIds.includes(27)) return false;
+
+    return isKidsApprovalRequiredRating(item.certification);
+}
+
+export function filterKidsSearchMedia(items: TmdbMediaItem[]): TmdbMediaItem[] {
+    return items.filter(isKidsSearchEligible);
 }

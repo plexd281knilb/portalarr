@@ -1831,6 +1831,113 @@ async function runTestSuite() {
                     if (!kidsPg13Res.success || kidsPg13Res.request?.status !== "PENDING" || !kidsPg13Res.request?.isKids) {
                         throw new Error(`Expected Kids PG-13 to stage PENDING isKids=true request, got: ${JSON.stringify(kidsPg13Res)}`);
                     }
+
+                    // Verify PG-13 search eligibility helper & Full-user autoApproveMovies=true STILL routes to PENDING in Kids mode
+                    const {
+                        isKidsApprovalRequiredRating,
+                        filterKidsSearchMedia
+                    } = await import("../src/lib/curation/tmdb-types");
+                    if (!isKidsApprovalRequiredRating("PG-13") || isKidsApprovalRequiredRating("PG")) {
+                        throw new Error("Expected isKidsApprovalRequiredRating to return true for PG-13 and false for PG");
+                    }
+                    const kidsSearchFiltered = filterKidsSearchMedia([
+                        {
+                            id: 284053,
+                            mediaType: "movie",
+                            title: "Thor: Ragnarok",
+                            overview: "Imprisoned on the planet Sakaar, Thor must race against time to return to Asgard.",
+                            posterPath: null,
+                            backdropPath: null,
+                            releaseDate: "2017-10-25",
+                            voteAverage: 7.6,
+                            voteCount: 20000,
+                            popularity: 95,
+                            genreIds: [28, 12, 878],
+                            certification: "PG-13"
+                        },
+                        {
+                            id: 284999,
+                            mediaType: "movie",
+                            title: "PG-13 Horror Test",
+                            overview: "Scary horror movie",
+                            posterPath: null,
+                            backdropPath: null,
+                            releaseDate: "2020-01-01",
+                            voteAverage: 6.0,
+                            voteCount: 500,
+                            popularity: 20,
+                            genreIds: [27],
+                            certification: "PG-13"
+                        },
+                        {
+                            id: 284998,
+                            mediaType: "movie",
+                            title: "Rated R Action Test",
+                            overview: "Action movie",
+                            posterPath: null,
+                            backdropPath: null,
+                            releaseDate: "2020-01-01",
+                            voteAverage: 7.0,
+                            voteCount: 500,
+                            popularity: 20,
+                            genreIds: [28],
+                            certification: "R"
+                        }
+                    ]);
+                    if (
+                        kidsSearchFiltered.length !== 1 ||
+                        kidsSearchFiltered[0].id !== 284053
+                    ) {
+                        throw new Error(`Expected filterKidsSearchMedia to keep PG-13 Thor: Ragnarok while excluding PG-13 horror and R movies, got: ${JSON.stringify(kidsSearchFiltered.map(i => i.title))}`);
+                    }
+
+                    const fullAutoKidsUser = await prisma.user.create({
+                        data: {
+                            username: `seerr_full_kidspg13_${Date.now()}`,
+                            email: `seerr_full_kidspg13_${Date.now()}@test.com`,
+                            password: "mock",
+                            role: "USER",
+                            status: "APPROVED",
+                            accountType: "FULL",
+                            autoApproveMovies: true,
+                            autoApproveTv: true
+                        }
+                    });
+                    try {
+                        process.env.PORTALARR_TEST_USER_ID = fullAutoKidsUser.id;
+                        const prevSettingAutoAll = await prisma.settings.findUnique({ where: { id: "global" } });
+                        await prisma.settings.upsert({
+                            where: { id: "global" },
+                            update: { seerrFullAutoApprove: true, seerrKidsRequireApprovalPg13: true },
+                            create: { id: "global", seerrFullAutoApprove: true, seerrKidsRequireApprovalPg13: true }
+                        });
+                        try {
+                            const fullKidsPg13Res = await submitMediaRequestAction({
+                                mediaType: "movie",
+                                tmdbId: kidsMovieTmdbId + 2,
+                                title: "Thor: Ragnarok",
+                                isKids: true,
+                                contentRating: "PG-13"
+                            });
+                            if (!fullKidsPg13Res.success || fullKidsPg13Res.request?.status !== "PENDING" || !fullKidsPg13Res.request?.isKids) {
+                                throw new Error(`Expected Full user (autoApproveMovies=true) PG-13 Kids request to require admin approval (PENDING), got: ${JSON.stringify(fullKidsPg13Res)}`);
+                            }
+                        } finally {
+                            await prisma.mediaRequest.deleteMany({ where: { tmdbId: kidsMovieTmdbId + 2 } }).catch(() => {});
+                            if (prevSettingAutoAll) {
+                                await prisma.settings.update({
+                                    where: { id: "global" },
+                                    data: {
+                                        seerrFullAutoApprove: prevSettingAutoAll.seerrFullAutoApprove,
+                                        seerrKidsRequireApprovalPg13: prevSettingAutoAll.seerrKidsRequireApprovalPg13
+                                    }
+                                }).catch(() => {});
+                            }
+                        }
+                    } finally {
+                        process.env.PORTALARR_TEST_USER_ID = trialEpUser.id;
+                        await prisma.user.delete({ where: { id: fullAutoKidsUser.id } }).catch(() => {});
+                    }
                 } finally {
                     await prisma.mediaRequest.deleteMany({ where: { tmdbId: { in: [kidsMovieTmdbId, kidsMovieTmdbId + 1] } } }).catch(() => {});
                     void mainReq;

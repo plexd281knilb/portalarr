@@ -607,7 +607,7 @@ export function DiscoverHub({ isAdmin, initialTab = "discover", initialSection =
                     {section === "kids" ? (
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 px-3 py-1 rounded-full whitespace-nowrap">
                             <ShieldCheck className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-                            <span>Kids Mode: PG & Below Auto-Approved • R/TV-MA Filtered</span>
+                            <span>Kids Mode: PG & Below Auto-Approved • PG-13 Needs Approval • R/TV-MA Filtered</span>
                         </div>
                     ) : (
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-800 dark:text-blue-300 bg-blue-500/15 border border-blue-500/30 px-3 py-1 rounded-full whitespace-nowrap">

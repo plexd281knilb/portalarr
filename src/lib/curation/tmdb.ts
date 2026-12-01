@@ -8,7 +8,7 @@ import type {
     TmdbMediaDetail,
     TmdbCollectionInfo
 } from "./tmdb-types";
-import { filterKidsSafeMedia, filterAllowedMedia, isMediaAllowedGlobally } from "./tmdb-types";
+import { filterKidsSafeMedia, filterKidsSearchMedia, filterAllowedMedia, isMediaAllowedGlobally } from "./tmdb-types";
 
 // Built-in public TMDb read-access token & fallback keys
 const DEFAULT_TMDB_API_KEY = "431a8708161bcd1f1fbe7536137e61ed";
@@ -827,17 +827,21 @@ export async function fetchMediaCertification(id: number, mediaType: "movie" | "
 export async function enrichItemsWithCertifications(items: TmdbMediaItem[]): Promise<TmdbMediaItem[]> {
     if (!items || items.length === 0) return [];
     try {
-        const enrichTask = Promise.all(items.map(async (item) => {
-            if (item.certification && item.certification.trim()) return item;
-            const cert = await fetchMediaCertification(item.id, item.mediaType);
-            if (cert) {
-                return { ...item, certification: cert };
-            }
-            return item;
-        }));
-
-        const timeoutTask = new Promise<TmdbMediaItem[]>((resolve) => setTimeout(() => resolve(items), 1500));
-        return await Promise.race([enrichTask, timeoutTask]);
+        return await Promise.all(
+            items.map(async (item) => {
+                if (item.certification && item.certification.trim()) return item;
+                try {
+                    const cert = await Promise.race([
+                        fetchMediaCertification(item.id, item.mediaType),
+                        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1800))
+                    ]);
+                    if (cert) {
+                        return { ...item, certification: cert };
+                    }
+                } catch {}
+                return item;
+            })
+        );
     } catch {
         return items;
     }
@@ -882,13 +886,14 @@ export async function searchTmdbMovie(
         }
 
         const mapped = rawResults.map(mapTmdbMovie);
-        // Enrich top 12 items with certification ratings for fast response
-        const toEnrich = mapped.slice(0, 12);
+        // Enrich top items with certification ratings (expand slice in Kids mode so PG-13 search matches are evaluated accurately)
+        const enrichCount = isKids ? 20 : 12;
+        const toEnrich = mapped.slice(0, enrichCount);
         const enriched = await enrichItemsWithCertifications(toEnrich);
-        const combined = [...enriched, ...mapped.slice(12)];
+        const combined = [...enriched, ...mapped.slice(enrichCount)];
         let allowed = filterAllowedMedia(combined);
         if (isKids) {
-            allowed = filterKidsSafeMedia(allowed);
+            allowed = filterKidsSearchMedia(allowed);
         }
         return rankMediaByDownloadLikelihood(allowed, cleanTitle);
     } catch {
@@ -935,13 +940,14 @@ export async function searchTmdbTv(
         }
 
         const mapped = rawResults.map(mapTmdbTv);
-        // Enrich top 12 items with certification ratings for fast response
-        const toEnrich = mapped.slice(0, 12);
+        // Enrich top items with certification ratings (expand slice in Kids mode so PG-13 search matches are evaluated accurately)
+        const enrichCount = isKids ? 20 : 12;
+        const toEnrich = mapped.slice(0, enrichCount);
         const enriched = await enrichItemsWithCertifications(toEnrich);
-        const combined = [...enriched, ...mapped.slice(12)];
+        const combined = [...enriched, ...mapped.slice(enrichCount)];
         let allowed = filterAllowedMedia(combined);
         if (isKids) {
-            allowed = filterKidsSafeMedia(allowed);
+            allowed = filterKidsSearchMedia(allowed);
         }
         return rankMediaByDownloadLikelihood(allowed, cleanTitle);
     } catch {

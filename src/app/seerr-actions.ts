@@ -40,6 +40,7 @@ import {
     isNc17OrDisallowedRating,
     containsAdultWords,
     filterKidsSafeMedia,
+    filterKidsSearchMedia,
     filterAllowedMedia,
     TmdbMediaItem,
     TmdbMediaDetail,
@@ -464,7 +465,7 @@ export async function searchMediaAction(
             return { success: true, items: [], availabilityMap: {} };
         }
 
-        const cacheKey = `${cleanQuery.toLowerCase()}:${page}:${Boolean(isKids)}:${mediaType}`;
+        const cacheKey = `v2:${mediaType || "multi"}:${cleanQuery.toLowerCase()}:${page}:${Boolean(isKids)}`;
         const cached = mediaSearchCache.get(cacheKey);
         let items: TmdbMediaItem[] = [];
 
@@ -481,7 +482,7 @@ export async function searchMediaAction(
                     } else {
                         let results = await searchTmdbMulti(cleanQuery, page);
                         if (isKids) {
-                            results = filterKidsSafeMedia(results);
+                            results = filterKidsSearchMedia(results);
                         }
                         return results;
                     }
