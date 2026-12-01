@@ -107,11 +107,12 @@ interface CacheEntry<T> {
 }
 const missingSeriesSuggestionsCache = new Map<string, CacheEntry<BookDiscoveryItem[]>>();
 const MISSING_SERIES_SUGGESTIONS_CACHE_TTL = 10 * 60 * 1000; // 10 minutes
+const inFlightBookRequests = new Set<string>();
 
 /**
  * Discovers missing series books for series present in the user's accessible libraries
  */
-export async function fetchMissingSeriesSuggestions(
+async function fetchMissingSeriesSuggestions(
     username?: string,
     email?: string,
     mediaType: "all" | MediaType = "all",
@@ -403,136 +404,169 @@ export async function submitBookOrAudiobookRequestAction(input: BookRequestInput
             }
         }
 
-        const isTargetKidsLib = chosenLib ? isKidsLibrary(chosenLib) : false;
-        const isKyraOrPublicLib = chosenLib ? isAutoApprovedBookLibrary(chosenLib) : false;
-        const inferredRating = inferBookRating({
-            title,
-            author,
-            series: input.series,
-            maturityRating: input.maturityRating
-        });
-        const isKidsBook = Boolean(effectiveKids || input.ageRating === "Kids" || inferredRating.ageRating === "Kids" || isTargetKidsLib);
-
-        // 2. Resolve or Link Relational Author and Series
-        const { authorId, seriesId } = await resolveOrLinkAuthorAndSeries(
-            author,
-            input.series,
-            input.volumeNumber
-        );
-
-        // 2b. Proactively resolve high-definition cover artwork if missing or invalid
-        let resolvedCover = (input.coverUrl && !input.coverUrl.startsWith("?lib=")) ? input.coverUrl : null;
-        if (!resolvedCover) {
-            try {
-                const { fetchBookCover } = await import("./actions");
-                const fetched = await fetchBookCover(title, author, mediaType);
-                if (fetched && fetched !== "local") {
-                    resolvedCover = fetched;
-                }
-            } catch (e) {}
+        // 1b. Deduplicate concurrent & active identical requests
+        const lockKey = `${mediaType}:${targetLibId}:${title.toLowerCase()}::${author.toLowerCase()}`;
+        if (inFlightBookRequests.has(lockKey)) {
+            return { success: false, error: "This book request is already being submitted. Please wait a moment." };
         }
+        inFlightBookRequests.add(lockKey);
 
-        // Auto-approve: Kyra's library and Public library are explicitly auto-approved
-        const settings = await prisma.settings.findUnique({ where: { id: "global" } });
-        const autoApprove = (isKyraOrPublicLib || !isKidsBook) && (settings?.seerrAutoApproveAll !== false);
+        try {
+            const existingLibraryRequests = await prisma.bookRequest.findMany({
+                where: {
+                    libraryId: targetLibId,
+                    mediaType,
+                    status: { notIn: ["Declined", "Rejected"] }
+                },
+                select: { id: true, title: true, author: true, status: true }
+            });
+            const existingBookReq = existingLibraryRequests.find(r =>
+                r.title.trim().toLowerCase() === title.toLowerCase() &&
+                (r.author || "Unknown Author").trim().toLowerCase() === author.toLowerCase() &&
+                !r.status.trim().toLowerCase().startsWith("failed")
+            );
+            if (existingBookReq) {
+                return {
+                    success: true,
+                    duplicate: true,
+                    message: `"${title}" has already been requested.`,
+                    requestId: existingBookReq.id
+                };
+            }
 
-        // 3. Create BookRequest (Primary legacy & bookshelf sync)
-        const bookRequest = await prisma.bookRequest.create({
-            data: {
+            const isTargetKidsLib = chosenLib ? isKidsLibrary(chosenLib) : false;
+            const isKyraOrPublicLib = chosenLib ? isAutoApprovedBookLibrary(chosenLib) : false;
+            const inferredRating = inferBookRating({
                 title,
                 author,
-                series: input.series || null,
-                volumeNumber: input.volumeNumber || null,
-                coverUrl: resolvedCover,
-                publishYear: input.publishYear || null,
-                maturityRating: input.maturityRating || inferredRating.maturityRating || null,
-                ageRating: input.ageRating || inferredRating.ageRating || null,
-                requestedBy: session.username,
-                requestedByUserId: user.id,
-                userEmail: user.email,
-                kindleEmail: user.kindleEmail || null,
-                sendToKindle: Boolean(input.sendToKindle && mediaType === "ebook"),
-                mediaType,
-                libraryId: targetLibId,
-                status: autoApprove ? "Approved" : "Pending",
-                type: input.series ? "series" : "book"
-            }
-        });
+                series: input.series,
+                maturityRating: input.maturityRating
+            });
+            const isKidsBook = Boolean(effectiveKids || input.ageRating === "Kids" || inferredRating.ageRating === "Kids" || isTargetKidsLib);
 
-        // 4. Also mirror to MediaRequest for unified /requests table
-        let mediaReq: any = null;
-        try {
-            await ensureSchemaColumns();
-            mediaReq = await prisma.mediaRequest.create({
+            // 2. Resolve or Link Relational Author and Series
+            const { authorId, seriesId } = await resolveOrLinkAuthorAndSeries(
+                author,
+                input.series,
+                input.volumeNumber
+            );
+
+            // 2b. Proactively resolve high-definition cover artwork if missing or invalid
+            let resolvedCover = (input.coverUrl && !input.coverUrl.startsWith("?lib=")) ? input.coverUrl : null;
+            if (!resolvedCover) {
+                try {
+                    const { fetchBookCover } = await import("./actions");
+                    const fetched = await fetchBookCover(title, author, mediaType);
+                    if (fetched && fetched !== "local") {
+                        resolvedCover = fetched;
+                    }
+                } catch (e) {}
+            }
+
+            // Auto-approve: Kyra's library and Public library are explicitly auto-approved
+            const settings = await prisma.settings.findUnique({ where: { id: "global" } });
+            const autoApprove = (isKyraOrPublicLib || !isKidsBook) && (settings?.seerrAutoApproveAll !== false);
+
+            // 3. Create BookRequest (Primary legacy & bookshelf sync)
+            const bookRequest = await prisma.bookRequest.create({
                 data: {
-                    mediaType,
                     title,
-                    requestedByUsername: session.username,
+                    author,
+                    series: input.series || null,
+                    volumeNumber: input.volumeNumber || null,
+                    coverUrl: resolvedCover,
+                    publishYear: input.publishYear || null,
+                    maturityRating: input.maturityRating || inferredRating.maturityRating || null,
+                    ageRating: input.ageRating || inferredRating.ageRating || null,
+                    requestedBy: session.username,
                     requestedByUserId: user.id,
                     userEmail: user.email,
                     kindleEmail: user.kindleEmail || null,
-                    bookAuthor: author,
-                    bookSeries: input.series || null,
-                    bookVolume: input.volumeNumber || null,
-                    bookLibraryId: targetLibId,
                     sendToKindle: Boolean(input.sendToKindle && mediaType === "ebook"),
-                    posterPath: resolvedCover,
-                    releaseYear: input.publishYear || null,
-                    contentRating: input.ageRating || inferredRating.ageRating || null,
-                    status: autoApprove ? "APPROVED" : "PENDING"
+                    mediaType,
+                    libraryId: targetLibId,
+                    status: autoApprove ? "Approved" : "Pending",
+                    type: input.series ? "series" : "book"
                 }
             });
-        } catch (mErr: any) {
-            console.warn("[BOOK-REQUEST] MediaRequest mirror notice:", mErr?.message || mErr);
-        }
 
-        const approvalLabel = isKidsBook && !isKyraOrPublicLib 
-            ? "Kids - Pending Admin Review" 
-            : (autoApprove ? "Auto-Approved" : "Pending");
-        logger.addLog("SUCCESS", "SEERR", `User ${session.username} submitted ${mediaType.toUpperCase()} request: "${title}" by ${author} (${approvalLabel})`);
+            // 4. Also mirror to MediaRequest for unified /requests table
+            let mediaReq: any = null;
+            try {
+                await ensureSchemaColumns();
+                mediaReq = await prisma.mediaRequest.create({
+                    data: {
+                        mediaType,
+                        title,
+                        requestedByUsername: session.username,
+                        requestedByUserId: user.id,
+                        userEmail: user.email,
+                        kindleEmail: user.kindleEmail || null,
+                        bookAuthor: author,
+                        bookSeries: input.series || null,
+                        bookVolume: input.volumeNumber || null,
+                        bookLibraryId: targetLibId,
+                        sendToKindle: Boolean(input.sendToKindle && mediaType === "ebook"),
+                        posterPath: resolvedCover,
+                        releaseYear: input.publishYear || null,
+                        contentRating: input.ageRating || inferredRating.ageRating || null,
+                        status: autoApprove ? "APPROVED" : "PENDING"
+                    }
+                });
+            } catch (mErr: any) {
+                console.warn("[BOOK-REQUEST] MediaRequest mirror notice:", mErr?.message || mErr);
+            }
 
-        // Trigger request notifications (Email & Discord)
-        if (mediaReq?.id) {
-            const { notifyMediaRequestEvent } = await import("@/lib/seerr/notifications");
-            notifyMediaRequestEvent(autoApprove ? "AUTO_APPROVED" : "PENDING", mediaReq.id).catch(() => {});
-        } else if (!autoApprove) {
-            const { sendRequestNotificationToAdmins } = await import("./actions");
-            sendRequestNotificationToAdmins({
-                title,
-                author,
-                requestedBy: session.username,
-                type: input.series ? "series" : "book",
-                mediaType,
-                publishYear: input.publishYear || null
-            }).catch(() => {});
-        }
+            const approvalLabel = isKidsBook && !isKyraOrPublicLib 
+                ? "Kids - Pending Admin Review" 
+                : (autoApprove ? "Auto-Approved" : "Pending");
+            logger.addLog("SUCCESS", "SEERR", `User ${session.username} submitted ${mediaType.toUpperCase()} request: "${title}" by ${author} (${approvalLabel})`);
 
-        // 5. If auto-approved, trigger Prowlarr search & grab
-        if (autoApprove) {
-            console.log(`[BOOK-REQUEST] Auto-approving request ${bookRequest.id} for "${title}"...`);
-            await prisma.bookRequest.update({
-                where: { id: bookRequest.id },
-                data: { status: "Searching" }
-            });
+            // Trigger request notifications (Email & Discord)
             if (mediaReq?.id) {
-                await prisma.mediaRequest.update({
-                    where: { id: mediaReq.id },
-                    data: { status: "SEARCHING" }
+                const { notifyMediaRequestEvent } = await import("@/lib/seerr/notifications");
+                notifyMediaRequestEvent(autoApprove ? "AUTO_APPROVED" : "PENDING", mediaReq.id).catch(() => {});
+            } else if (!autoApprove) {
+                const { sendRequestNotificationToAdmins } = await import("./actions");
+                sendRequestNotificationToAdmins({
+                    title,
+                    author,
+                    requestedBy: session.username,
+                    type: input.series ? "series" : "book",
+                    mediaType,
+                    publishYear: input.publishYear || null
                 }).catch(() => {});
             }
 
-            const { runAsServerInternal } = await import("@/lib/internal-context");
-            runAsServerInternal(() => autoDownloadBookRequest(bookRequest.id, title, author)).catch(err => {
-                console.error(`[BOOK-REQUEST] Auto-download failed for ${bookRequest.id}:`, err.message);
-            });
-        }
+            // 5. If auto-approved, trigger Prowlarr search & grab
+            if (autoApprove) {
+                console.log(`[BOOK-REQUEST] Auto-approving request ${bookRequest.id} for "${title}"...`);
+                await prisma.bookRequest.update({
+                    where: { id: bookRequest.id },
+                    data: { status: "Searching" }
+                });
+                if (mediaReq?.id) {
+                    await prisma.mediaRequest.update({
+                        where: { id: mediaReq.id },
+                        data: { status: "SEARCHING" }
+                    }).catch(() => {});
+                }
 
-        return {
-            success: true,
-            message: autoApprove ? `Request submitted and auto-approved! Searching indexers...` : `Request submitted for admin review.`,
-            requestId: bookRequest.id,
-            mediaRequestId: mediaReq?.id || null
-        };
+                const { runAsServerInternal } = await import("@/lib/internal-context");
+                runAsServerInternal(() => autoDownloadBookRequest(bookRequest.id, title, author)).catch(err => {
+                    console.error(`[BOOK-REQUEST] Auto-download failed for ${bookRequest.id}:`, err.message);
+                });
+            }
+
+            return {
+                success: true,
+                message: autoApprove ? `Request submitted and auto-approved! Searching indexers...` : `Request submitted for admin review.`,
+                requestId: bookRequest.id,
+                mediaRequestId: mediaReq?.id || null
+            };
+        } finally {
+            inFlightBookRequests.delete(lockKey);
+        }
     } catch (e: any) {
         logger.addLog("ERROR", "BOOK_ENGINE", `Submit book request failed: ${e.message}`);
         return { success: false, error: e.message || "Failed to submit request" };

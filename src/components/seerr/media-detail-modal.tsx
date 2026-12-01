@@ -90,11 +90,28 @@ export function MediaDetailModal({
     // Carousel ref & scroll controller for Similar Titles
     const carouselRef = useRef<HTMLDivElement>(null);
     const requestSectionRef = useRef<HTMLDivElement>(null);
+    const requestSubmitBtnRef = useRef<HTMLButtonElement>(null);
+    const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [confirmHeroRequest, setConfirmHeroRequest] = useState(false);
+    const [highlightRequestSection, setHighlightRequestSection] = useState(false);
+
+    useEffect(() => {
+        return () => {
+            if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+        };
+    }, []);
+
     const scrollToRequestSection = () => {
         setActiveTab("request");
-        requestAnimationFrame(() => {
-            requestSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        });
+        setHighlightRequestSection(true);
+        if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = setTimeout(() => {
+            setHighlightRequestSection(false);
+        }, 1400);
+        setTimeout(() => {
+            requestSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+            requestSubmitBtnRef.current?.focus({ preventScroll: true });
+        }, 60);
     };
     const scrollCarousel = (direction: "left" | "right") => {
         if (carouselRef.current) {
@@ -123,6 +140,12 @@ export function MediaDetailModal({
     const [submittingEpisodes, setSubmittingEpisodes] = useState(false);
     const [episodeSuccessMsg, setEpisodeSuccessMsg] = useState<string | null>(null);
     const [episodeErrorMsg, setEpisodeErrorMsg] = useState<string | null>(null);
+    const [confirmEpisodeKey, setConfirmEpisodeKey] = useState<string | null>(null);
+
+    // Synchronous submission & sequence locks to prevent double-clicks and stale async overwrites
+    const submittingRef = useRef(false);
+    const submittingEpisodesRef = useRef(false);
+    const loadSeqRef = useRef(0);
 
     useEffect(() => {
         if (isOpen && tmdbId) {
@@ -131,9 +154,16 @@ export function MediaDetailModal({
             setIsPlayingTrailer(false);
             setActiveTrailerIndex(0);
             setActiveTab("request");
+            setIs4k(false);
+            setRequestSuccessMsg(null);
+            setRequestErrorMsg(null);
             setSelectedEpisodeKeys([]);
             setEpisodeSuccessMsg(null);
             setEpisodeErrorMsg(null);
+            setConfirmEpisodeKey(null);
+            setConfirmHeroRequest(false);
+            setHighlightRequestSection(false);
+            if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
 
             const cacheKey = `${mediaType}:${tmdbId}:${isKids ? "kids" : "standard"}`;
             const cached = modalDetailsCache.get(cacheKey);
@@ -180,9 +210,12 @@ export function MediaDetailModal({
             loadMediaData(tmdbId, mediaType);
             loadQuota();
         } else {
+            loadSeqRef.current++;
             setDetails(null);
+            setAvailability(undefined);
             setIsPlayingTrailer(false);
             setActiveTrailerIndex(0);
+            setIs4k(false);
             setRequestSuccessMsg(null);
             setRequestErrorMsg(null);
             setSelectedSeasons([]);
@@ -192,10 +225,15 @@ export function MediaDetailModal({
             setSelectedEpisodeKeys([]);
             setEpisodeSuccessMsg(null);
             setEpisodeErrorMsg(null);
+            setConfirmEpisodeKey(null);
+            setConfirmHeroRequest(false);
+            setHighlightRequestSection(false);
+            if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
         }
     }, [isOpen, tmdbId, mediaType, isKids]);
 
     const loadMediaData = async (id: number, type: "movie" | "tv") => {
+        const reqSeq = ++loadSeqRef.current;
         const cacheKey = `${type}:${id}:${isKids ? "kids" : "standard"}`;
         const hasCached = modalDetailsCache.has(cacheKey);
         if (!hasCached && !initialItem) {
@@ -205,6 +243,7 @@ export function MediaDetailModal({
         setRequestErrorMsg(null);
         try {
             const res = await getMediaDetailsAction(id, type, Boolean(isKids));
+            if (reqSeq !== loadSeqRef.current) return;
             if (res.success && res.details) {
                 setDetails(res.details);
                 setAvailability(res.availability);
@@ -227,7 +266,9 @@ export function MediaDetailModal({
                 }
             }
         } catch (e) {} finally {
-            setLoading(false);
+            if (reqSeq === loadSeqRef.current) {
+                setLoading(false);
+            }
         }
     };
 
@@ -259,16 +300,30 @@ export function MediaDetailModal({
         setIsPlayingTrailer(false);
         setActiveTrailerIndex(0);
         setActiveTab("request");
+        setIs4k(false);
+        setRequestSuccessMsg(null);
+        setRequestErrorMsg(null);
+        setSelectedSeasons([]);
+        setSelectAllSeasons(true);
+        setSeasonEpisodes({});
+        setSelectedSeasonNumber(1);
         setSelectedEpisodeKeys([]);
         setEpisodeSuccessMsg(null);
         setEpisodeErrorMsg(null);
+        setConfirmEpisodeKey(null);
+        setConfirmHeroRequest(false);
+        setHighlightRequestSection(false);
+        if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
 
         const cacheKey = `${rec.mediaType}:${rec.id}:${isKids ? "kids" : "standard"}`;
         const cached = modalDetailsCache.get(cacheKey);
         if (cached) {
             setDetails(cached.details);
             setAvailability(cached.availability);
+            setLoading(false);
         } else {
+            setAvailability(undefined);
+            setLoading(true);
             // Instantly render recommended item metadata with 0ms blank screen
             const placeholderDetails: TmdbMediaDetail = {
                 id: rec.id,
@@ -294,6 +349,7 @@ export function MediaDetailModal({
 
     const handleSeasonTabChange = (seasonNum: number) => {
         setSelectedSeasonNumber(seasonNum);
+        setConfirmEpisodeKey(null);
         if (currentId) {
             loadEpisodesForSeason(currentId, seasonNum);
         }
@@ -373,7 +429,8 @@ export function MediaDetailModal({
     };
 
     const handleRequestSelectedEpisodes = async () => {
-        if (!details || !currentId || selectedEpisodeKeys.length === 0) return;
+        if (submittingEpisodesRef.current || !details || !currentId || selectedEpisodeKeys.length === 0) return;
+        submittingEpisodesRef.current = true;
         setSubmittingEpisodes(true);
         setEpisodeSuccessMsg(null);
         setEpisodeErrorMsg(null);
@@ -407,7 +464,13 @@ export function MediaDetailModal({
             if (res.success) {
                 setEpisodeSuccessMsg(res.message || `Requested ${selectedEpisodeKeys.length} episode(s)!`);
                 setSelectedEpisodeKeys([]);
-                if (res.arrMonitoring) {
+                if ((res as any).pendingApproval) {
+                    setAvailability(prev => prev ? {
+                        ...prev,
+                        isRequested: true,
+                        requestStatus: "PENDING"
+                    } : prev);
+                } else if (res.arrMonitoring) {
                     setAvailability(prev => prev ? {
                         ...prev,
                         isRequested: true,
@@ -427,15 +490,21 @@ export function MediaDetailModal({
         } catch (e: any) {
             setEpisodeErrorMsg(e.message || "An unexpected error occurred.");
         } finally {
+            submittingEpisodesRef.current = false;
             setSubmittingEpisodes(false);
         }
     };
 
     const handleRequestSingleEpisode = async (seasonNum: number, episodeNum: number) => {
-        if (!details || !currentId) return;
+        if (submittingEpisodesRef.current || !details || !currentId) return;
+        submittingEpisodesRef.current = true;
         setSubmittingEpisodes(true);
         setEpisodeSuccessMsg(null);
         setEpisodeErrorMsg(null);
+        setConfirmEpisodeKey(null);
+        setConfirmHeroRequest(false);
+        setHighlightRequestSection(false);
+        if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
 
         try {
             const res = await requestTvEpisodesAction({
@@ -454,8 +523,14 @@ export function MediaDetailModal({
             });
 
             if (res.success) {
-                setEpisodeSuccessMsg(`Episode S${seasonNum}E${episodeNum} requested successfully! Scheduled for download.`);
-                if (res.arrMonitoring) {
+                setEpisodeSuccessMsg(res.message || `Episode S${seasonNum}E${episodeNum} requested successfully! Scheduled for download.`);
+                if ((res as any).pendingApproval) {
+                    setAvailability(prev => prev ? {
+                        ...prev,
+                        isRequested: true,
+                        requestStatus: "PENDING"
+                    } : prev);
+                } else if (res.arrMonitoring) {
                     setAvailability(prev => prev ? {
                         ...prev,
                         isRequested: true,
@@ -475,16 +550,18 @@ export function MediaDetailModal({
         } catch (e: any) {
             setEpisodeErrorMsg(e.message || "An unexpected error occurred.");
         } finally {
+            submittingEpisodesRef.current = false;
             setSubmittingEpisodes(false);
         }
     };
 
     const handleSubmitRequest = async () => {
-        if (!details || !currentId) return;
+        if (submittingRef.current || !details || !currentId) return;
         if (isNc17OrDisallowedRating(details.certification)) {
             setRequestErrorMsg("NC-17 and adult-rated titles cannot be requested.");
             return;
         }
+        submittingRef.current = true;
         setSubmitting(true);
         setRequestSuccessMsg(null);
         setRequestErrorMsg(null);
@@ -512,11 +589,11 @@ export function MediaDetailModal({
                     inLibrary: prev?.inLibrary || false,
                     inMainLibraryOnly: false,
                     isRequested: true,
-                    isMonitored: true,
+                    isMonitored: res.request?.status !== "PENDING",
                     requestStatus: res.request?.status || "APPROVED",
                     requestedBy: res.request?.requestedByUsername,
-                    isMonitored1080p: is4k ? prev?.isMonitored1080p : true,
-                    isMonitored4k: is4k ? true : prev?.isMonitored4k,
+                    isMonitored1080p: res.request?.status === "PENDING" ? prev?.isMonitored1080p : (is4k ? prev?.isMonitored1080p : true),
+                    isMonitored4k: res.request?.status === "PENDING" ? prev?.isMonitored4k : (is4k ? true : prev?.isMonitored4k),
                     arrMonitoring: prev?.arrMonitoring
                 }));
                 loadQuota();
@@ -527,7 +604,9 @@ export function MediaDetailModal({
         } catch (e: any) {
             setRequestErrorMsg(e.message || "An unexpected error occurred.");
         } finally {
+            submittingRef.current = false;
             setSubmitting(false);
+            setConfirmHeroRequest(false);
         }
     };
 
@@ -680,8 +759,9 @@ export function MediaDetailModal({
                                         )}
                                         {trailers.length > 0 && (
                                             <button
+                                                type="button"
                                                 onClick={() => setIsPlayingTrailer(true)}
-                                                className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-white backdrop-blur-[2px]"
+                                                className="absolute inset-0 pointer-events-none group-hover:pointer-events-auto bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-white backdrop-blur-[2px]"
                                             >
                                                 <div className="w-9 h-9 rounded-full bg-red-600 flex items-center justify-center shadow-lg">
                                                     <Play className="h-4 w-4 fill-current ml-0.5" />
@@ -805,11 +885,12 @@ export function MediaDetailModal({
                                                     </div>
                                                     {canRequest4k && (
                                                         <Button
+                                                            type="button"
                                                             size="sm"
                                                             className="h-8 sm:h-9 px-3.5 rounded-xl font-bold bg-sky-600 hover:bg-sky-500 text-white shadow-lg shadow-sky-600/20 active:scale-95 transition-all flex items-center gap-1.5 text-xs"
                                                             onClick={() => {
                                                                 setIs4k(true);
-                                                                setActiveTab("request");
+                                                                scrollToRequestSection();
                                                             }}
                                                         >
                                                             <Plus className="h-3.5 w-3.5" />
@@ -824,11 +905,12 @@ export function MediaDetailModal({
                                                         <span>4K UHD Monitored</span>
                                                     </div>
                                                     <Button
+                                                        type="button"
                                                         size="sm"
                                                         className="h-8 sm:h-9 px-3.5 rounded-xl font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20 active:scale-95 transition-all flex items-center gap-1.5 text-xs"
                                                         onClick={() => {
                                                             setIs4k(false);
-                                                            setActiveTab("request");
+                                                            scrollToRequestSection();
                                                         }}
                                                     >
                                                         <Plus className="h-3.5 w-3.5" />
@@ -840,6 +922,73 @@ export function MediaDetailModal({
                                                     <Info className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
                                                     <span>In Main Library Only ({availability?.quality || "1080p"})</span>
                                                 </div>
+                                            ) : isDisallowed || isMatureInKids ? (
+                                                <div className="h-8 sm:h-9 px-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-800 dark:text-rose-300 flex items-center gap-1.5 text-xs font-bold">
+                                                    <ShieldAlert className="h-3.5 w-3.5 text-rose-700 dark:text-rose-400 shrink-0" />
+                                                    <span>{isDisallowed ? "Restricted (NC-17 / Adult)" : "Unavailable in Kids Mode"}</span>
+                                                </div>
+                                            ) : isRequested && availability?.requestStatus === "PENDING" ? (
+                                                <div className="h-8 sm:h-9 px-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 flex items-center gap-1.5 text-xs font-bold">
+                                                    <Clock className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+                                                    <span>Pending Approval</span>
+                                                </div>
+                                            ) : !isTv ? (
+                                                confirmHeroRequest ? (
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            className="h-8 sm:h-9 px-4 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 active:scale-95 transition-all flex items-center gap-1.5 text-xs"
+                                                            disabled={loading || submitting}
+                                                            onClick={handleSubmitRequest}
+                                                        >
+                                                            {submitting ? (
+                                                                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                                            ) : (
+                                                                <>
+                                                                    <Check className="h-3.5 w-3.5" />
+                                                                    <span>Confirm Request{canRequest4k ? (is4k ? " (4K UHD)" : " (1080p)") : ""}</span>
+                                                                </>
+                                                            )}
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="h-8 sm:h-9 px-3 rounded-xl font-semibold text-xs"
+                                                            disabled={submitting}
+                                                            onClick={() => setConfirmHeroRequest(false)}
+                                                        >
+                                                            Cancel
+                                                        </Button>
+                                                        {canRequest4k && (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                className="h-8 sm:h-9 px-2.5 rounded-xl font-semibold text-xs text-muted-foreground hover:text-foreground"
+                                                                disabled={submitting}
+                                                                onClick={() => {
+                                                                    setConfirmHeroRequest(false);
+                                                                    scrollToRequestSection();
+                                                                }}
+                                                            >
+                                                                Quality Options
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        className="h-8 sm:h-9 px-4 rounded-xl font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/25 active:scale-95 transition-all flex items-center gap-1.5 text-xs"
+                                                        disabled={loading || submitting}
+                                                        onClick={() => setConfirmHeroRequest(true)}
+                                                    >
+                                                        <Plus className="h-3.5 w-3.5" />
+                                                        <span>Request Movie</span>
+                                                    </Button>
+                                                )
                                             ) : (
                                                 <Button
                                                     type="button"
@@ -849,7 +998,7 @@ export function MediaDetailModal({
                                                     onClick={scrollToRequestSection}
                                                 >
                                                     <Plus className="h-3.5 w-3.5" />
-                                                    <span>{isTv ? "Configure & Request" : "Request Options"}</span>
+                                                    <span>Configure & Request</span>
                                                 </Button>
                                             )}
 
@@ -1025,7 +1174,14 @@ export function MediaDetailModal({
                                     ) : null}
 
                                     {/* Request Submission Card */}
-                                    <div ref={requestSectionRef} className="p-4 sm:p-5 rounded-2xl bg-card dark:bg-[#121218] border border-border/60 space-y-3.5">
+                                    <div
+                                        ref={requestSectionRef}
+                                        className={`p-4 sm:p-5 rounded-2xl bg-card dark:bg-[#121218] border space-y-3.5 transition-all duration-300 ${
+                                            highlightRequestSection
+                                                ? "border-primary/70 ring-2 ring-primary/60 ring-offset-2 ring-offset-background"
+                                                : "border-border/60"
+                                        }`}
+                                    >
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                             <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
                                                 <Plus className="h-4 w-4 text-primary" />
@@ -1074,7 +1230,10 @@ export function MediaDetailModal({
                                                 </div>
                                                 <Checkbox
                                                     checked={is4k}
-                                                    onCheckedChange={(c) => setIs4k(Boolean(c))}
+                                                    onCheckedChange={(c) => {
+                                                        setIs4k(Boolean(c));
+                                                        setConfirmHeroRequest(false);
+                                                    }}
                                                 />
                                             </div>
                                         )}
@@ -1134,10 +1293,12 @@ export function MediaDetailModal({
                                                             >
                                                                 <div className="flex items-center justify-between">
                                                                     <div className="flex items-center gap-2 min-w-0">
-                                                                        <Checkbox
-                                                                            checked={isSelected}
-                                                                            onCheckedChange={() => handleToggleSeasonSelect(sNum)}
-                                                                        />
+                                                                        <div onClick={(e) => e.stopPropagation()}>
+                                                                            <Checkbox
+                                                                                checked={isSelected}
+                                                                                onCheckedChange={() => handleToggleSeasonSelect(sNum)}
+                                                                            />
+                                                                        </div>
                                                                         <span className="text-xs font-bold text-foreground dark:text-white truncate">{s.name}</span>
                                                                     </div>
                                                                     <span className="text-[10px] text-muted-foreground shrink-0">{s.episodeCount} eps</span>
@@ -1189,6 +1350,7 @@ export function MediaDetailModal({
 
                                         {/* Primary Submit Button */}
                                         <Button
+                                            ref={requestSubmitBtnRef}
                                             type="button"
                                             size="lg"
                                             className="w-full h-10 text-sm font-bold rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/25 transition-all active:scale-95 flex items-center justify-center gap-2"
@@ -1543,18 +1705,44 @@ export function MediaDetailModal({
                                                                         )
                                                                     )}
 
-                                                                    {/* 1-click Request Button for single episode */}
+                                                                    {/* Confirmed 2-step Request Button for single episode */}
                                                                     {!(is4k ? mon4k?.monitored : mon1080?.monitored) && (
-                                                                        <Button
-                                                                            size="sm"
-                                                                            variant="outline"
-                                                                            className="h-6 px-2 text-[10px] font-bold rounded-md bg-primary/20 hover:bg-primary text-primary hover:text-primary-foreground border-primary/40 ml-1"
-                                                                            disabled={submittingEpisodes}
-                                                                            onClick={() => handleRequestSingleEpisode(selectedSeasonNumber, ep.episodeNumber)}
-                                                                        >
-                                                                            <Plus className="h-2.5 w-2.5 mr-0.5" />
-                                                                            Request
-                                                                        </Button>
+                                                                        confirmEpisodeKey === key ? (
+                                                                            <div className="flex items-center gap-1 ml-1">
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    size="sm"
+                                                                                    className="h-6 px-2 text-[10px] font-bold rounded-md bg-primary hover:bg-primary/90 text-primary-foreground"
+                                                                                    disabled={loading || submittingEpisodes || isDisallowed || isMatureInKids}
+                                                                                    onClick={() => handleRequestSingleEpisode(selectedSeasonNumber, ep.episodeNumber)}
+                                                                                >
+                                                                                    <Check className="h-2.5 w-2.5 mr-0.5" />
+                                                                                    Confirm?
+                                                                                </Button>
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    size="sm"
+                                                                                    variant="ghost"
+                                                                                    className="h-6 px-1.5 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
+                                                                                    disabled={submittingEpisodes}
+                                                                                    onClick={() => setConfirmEpisodeKey(null)}
+                                                                                >
+                                                                                    Cancel
+                                                                                </Button>
+                                                                            </div>
+                                                                        ) : (
+                                                                            <Button
+                                                                                type="button"
+                                                                                size="sm"
+                                                                                variant="outline"
+                                                                                className="h-6 px-2 text-[10px] font-bold rounded-md bg-primary/20 hover:bg-primary text-primary hover:text-primary-foreground border-primary/40 ml-1"
+                                                                                disabled={loading || submittingEpisodes || isDisallowed || isMatureInKids}
+                                                                                onClick={() => setConfirmEpisodeKey(key)}
+                                                                            >
+                                                                                <Plus className="h-2.5 w-2.5 mr-0.5" />
+                                                                                Request
+                                                                            </Button>
+                                                                        )
                                                                     )}
                                                                 </div>
                                                             </div>

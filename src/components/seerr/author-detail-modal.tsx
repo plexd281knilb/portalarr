@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AuthorInfo, BookDiscoveryItem } from "@/lib/books/book-types";
 import { 
     getAuthorDetailsAction, 
@@ -31,6 +31,7 @@ import {
 
 interface AuthorDetailModalProps {
     authorName: string | null;
+    isAdmin?: boolean;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onSelectBook?: (book: BookDiscoveryItem) => void;
@@ -39,6 +40,7 @@ interface AuthorDetailModalProps {
 
 export function AuthorDetailModal({
     authorName,
+    isAdmin = false,
     open,
     onOpenChange,
     onSelectBook,
@@ -48,23 +50,31 @@ export function AuthorDetailModal({
     const [loading, setLoading] = useState(false);
     const [monitored, setMonitored] = useState(false);
     const [activeTab, setActiveTab] = useState<"works" | "series">("works");
+    const loadSeqRef = useRef(0);
 
     useEffect(() => {
         if (open && authorName) {
+            setAuthor(null);
+            setActiveTab("works");
             loadAuthor(authorName);
+        } else {
+            loadSeqRef.current++;
+            setAuthor(null);
         }
     }, [open, authorName]);
 
     const loadAuthor = async (name: string) => {
+        const reqSeq = ++loadSeqRef.current;
         setLoading(true);
         try {
             const res = await getAuthorDetailsAction(name);
+            if (reqSeq !== loadSeqRef.current) return;
             if (res.success && res.author) {
                 setAuthor(res.author);
                 setMonitored(Boolean(res.author.monitored));
             }
         } catch (e) {} finally {
-            setLoading(false);
+            if (reqSeq === loadSeqRef.current) setLoading(false);
         }
     };
 
@@ -78,7 +88,10 @@ export function AuthorDetailModal({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-4xl lg:max-w-5xl max-h-[90vh] sm:max-h-[92vh] bg-popover dark:bg-[#0c0c12] border border-border/60 shadow-2xl p-0 overflow-y-auto overflow-x-hidden sm:rounded-xl flex flex-col min-w-0 scrollbar-thin text-foreground">
+            <DialogContent
+                onOpenAutoFocus={(e) => e.preventDefault()}
+                className="w-[calc(100vw-2rem)] sm:max-w-4xl lg:max-w-5xl max-h-[90vh] sm:max-h-[92vh] bg-popover dark:bg-[#0c0c12] border border-border/60 shadow-2xl p-0 overflow-y-auto overflow-x-hidden sm:rounded-xl flex flex-col min-w-0 scrollbar-thin text-foreground"
+            >
                 {/* Header Background */}
                 <div className="relative h-28 sm:h-36 w-full bg-gradient-to-r from-muted/60 dark:from-slate-900/90 via-background/95 to-background flex items-end p-4 sm:p-6 overflow-hidden border-b border-border/40 shrink-0">
                     <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-amber-500/15 via-transparent to-transparent" />
@@ -120,17 +133,19 @@ export function AuthorDetailModal({
                             </div>
                         </div>
 
-                        {/* Monitor Toggle & Quick Stats */}
-                        <div className="flex items-center gap-3">
-                            <div className="flex items-center gap-2 p-2 rounded-xl bg-background/60 border border-border/50 text-xs shadow-sm">
-                                <Radio className={`h-3.5 w-3.5 ${monitored ? "text-emerald-700 dark:text-emerald-400 animate-pulse" : "text-muted-foreground"}`} />
-                                <span className="font-medium text-foreground">Monitor Author</span>
-                                <Switch
-                                    checked={monitored}
-                                    onCheckedChange={handleToggleMonitor}
-                                />
+                        {/* Monitor Toggle (Admin-only) */}
+                        {isAdmin && (
+                            <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-2 p-2 rounded-xl bg-background/60 border border-border/50 text-xs shadow-sm">
+                                    <Radio className={`h-3.5 w-3.5 ${monitored ? "text-emerald-700 dark:text-emerald-400 animate-pulse" : "text-muted-foreground"}`} />
+                                    <span className="font-medium text-foreground">Monitor Author</span>
+                                    <Switch
+                                        checked={monitored}
+                                        onCheckedChange={handleToggleMonitor}
+                                    />
+                                </div>
                             </div>
-                        </div>
+                        )}
                     </div>
 
                     {/* Biography (if available) */}
@@ -144,6 +159,7 @@ export function AuthorDetailModal({
                     <div className="flex items-center justify-between border-b border-border/40 pb-2">
                         <div className="flex items-center gap-2">
                             <Button
+                                type="button"
                                 size="sm"
                                 variant={activeTab === "works" ? "default" : "ghost"}
                                 onClick={() => setActiveTab("works")}
@@ -155,6 +171,7 @@ export function AuthorDetailModal({
 
                             {author?.series && author.series.length > 0 && (
                                 <Button
+                                    type="button"
                                     size="sm"
                                     variant={activeTab === "series" ? "default" : "ghost"}
                                     onClick={() => setActiveTab("series")}
