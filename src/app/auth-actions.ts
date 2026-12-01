@@ -11,7 +11,7 @@ import prisma from "@/lib/prisma";
 import { getJwtSecret } from "@/lib/auth-secret";
 import { createSession, getAdaptiveCookieOptions } from "@/lib/session-cookie";
 import { getAppUrl } from "@/lib/app-url";
-import { renderEmailTemplate } from "@/lib/email-templates";
+import { renderEmailTemplate, isEmailDeliveryConfigured } from "@/lib/email-templates";
 import { sendOrQueueEmail } from "@/lib/email-dispatcher";
 import { runAsServerInternal } from "@/lib/internal-context";
 import {
@@ -527,8 +527,8 @@ export async function handlePlexCallback(authToken: string, rawUsername: string,
 async function sendAdminNewAccountRequestEmail(user: { id: string; username: string; email: string }) {
   try {
     const settings = await prisma.settings.findFirst({ where: { id: "global" } });
-    if (!settings?.smtpHost || !settings?.smtpUser || !settings?.smtpPass) {
-      console.log("[AUTH] SMTP not configured. Account request email notification skipped.");
+    if (!settings || !isEmailDeliveryConfigured(settings)) {
+      console.log("[AUTH] Email delivery provider not configured. Account request email notification skipped.");
       return;
     }
 
@@ -570,7 +570,7 @@ async function sendAdminNewAccountRequestEmail(user: { id: string; username: str
 export async function sendUserApprovalEmail(userEmail: string, username: string) {
   try {
     const settings = await prisma.settings.findFirst({ where: { id: "global" } });
-    if (!settings?.smtpHost || !settings?.smtpUser || !settings?.smtpPass || !userEmail) {
+    if (!settings || !isEmailDeliveryConfigured(settings) || !userEmail) {
       return;
     }
 
@@ -877,8 +877,8 @@ export async function requestForgotPassword(formData: FormData) {
   }
 
   const settings = await prisma.settings.findFirst({ where: { id: "global" } });
-  if (!settings?.smtpHost || !settings?.smtpUser || !settings?.smtpPass) {
-    return { error: "SMTP email is not configured on this server. Please contact your administrator to reset your password." };
+  if (!settings || !isEmailDeliveryConfigured(settings)) {
+    return { error: "Email delivery is not configured on this server. Please contact your administrator to reset your password." };
   }
 
   if (settings.emailNotificationsEnabled === false || settings.notifyPasswordReset === false) {

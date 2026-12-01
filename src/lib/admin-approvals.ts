@@ -116,6 +116,7 @@ export async function notifyAdminsOnPendingApproval(approval: {
         const emailConfig = resolveEmailProviderConfig(settings);
 
         if (
+            settings.emailNotificationsEnabled !== false &&
             settings.adminApprovalEmailNotify !== false && 
             emailConfig.isConfigured
         ) {

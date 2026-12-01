@@ -375,7 +375,12 @@ async function runTestSuite() {
                 const forgotFormData = new FormData();
                 forgotFormData.append("emailOrUsername", `plexmaster_${testId}`);
                 const forgotRes = await requestForgotPassword(forgotFormData);
-                if (!forgotRes.success && !forgotRes.error?.includes("SMTP")) {
+                if (
+                    !forgotRes.success &&
+                    !forgotRes.error?.includes("SMTP") &&
+                    !forgotRes.error?.includes("Email delivery is not configured") &&
+                    !forgotRes.error?.includes("currently disabled")
+                ) {
                     throw new Error(`Forgot password failed: ${JSON.stringify(forgotRes)}`);
                 }
 
@@ -1460,9 +1465,47 @@ async function runTestSuite() {
             throw new Error("admin_approval template rendering verification failed");
         }
 
-        const { DEFAULT_EMAIL_TEMPLATES } = await import("../src/lib/email-templates");
+        const { DEFAULT_EMAIL_TEMPLATES, renderEmailTemplate: renderTemplateCheck } = await import("../src/lib/email-templates");
         if (DEFAULT_EMAIL_TEMPLATES.length < 33) {
             throw new Error(`Expected at least 33 registered email templates, found: ${DEFAULT_EMAIL_TEMPLATES.length}`);
+        }
+        const tplIds = new Set(DEFAULT_EMAIL_TEMPLATES.map(t => t.id));
+        if (!tplIds.has("subscription_expired") || !tplIds.has("kindle_success")) {
+            throw new Error("Expected subscription_expired and kindle_success in DEFAULT_EMAIL_TEMPLATES");
+        }
+        if (tplIds.has("library_access_request") || tplIds.has("subscription_renewal_reminder")) {
+            throw new Error("Expected orphaned templates library_access_request and subscription_renewal_reminder to be removed");
+        }
+
+        const renderedSubExpired = await renderTemplateCheck("subscription_expired", {
+            username: "member1",
+            email: "member1@example.com",
+            expirationDate: "December 31, 2026",
+            renewUrl: "http://localhost:3000/profile",
+            appUrl: "http://localhost:3000"
+        });
+        if (!renderedSubExpired.subject.includes("Membership") || /\{[a-zA-Z0-9_]+\}/.test(renderedSubExpired.html)) {
+            throw new Error("subscription_expired template failed clean rendering");
+        }
+
+        const renderedKindleDelivery = await renderTemplateCheck("kindle_delivery", {
+            title: "Mistborn",
+            username: "member1",
+            appUrl: "http://localhost:3000"
+        }, { wrapInLayout: false });
+        if (!renderedKindleDelivery.subject.includes("Mistborn") || /\{[a-zA-Z0-9_]+\}/.test(renderedKindleDelivery.html)) {
+            throw new Error("kindle_delivery template failed clean rendering");
+        }
+
+        const fsEmailCheck = await import("fs");
+        const pathEmailCheck = await import("path");
+        const authActionsSrc = fsEmailCheck.readFileSync(pathEmailCheck.join(process.cwd(), "src", "app", "auth-actions.ts"), "utf-8");
+        if (authActionsSrc.includes("!settings?.smtpHost") || !authActionsSrc.includes("isEmailDeliveryConfigured(settings)")) {
+            throw new Error("auth-actions.ts must use isEmailDeliveryConfigured(settings) instead of raw smtpHost checks");
+        }
+        const adminApprovalsSrc = fsEmailCheck.readFileSync(pathEmailCheck.join(process.cwd(), "src", "lib", "admin-approvals.ts"), "utf-8");
+        if (!adminApprovalsSrc.includes("settings.emailNotificationsEnabled !== false")) {
+            throw new Error("admin-approvals.ts must gate admin email alerts on settings.emailNotificationsEnabled !== false");
         }
 
         // Category-specific email sender routing verification
