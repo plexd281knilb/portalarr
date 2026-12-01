@@ -5,8 +5,7 @@ import Image from "next/image";
 import { TmdbMediaItem, isNc17OrDisallowedRating } from "@/lib/curation/tmdb-types";
 import { MediaAvailabilityStatus } from "@/lib/seerr/availability";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Film, Tv, Star, CheckCircle2, Clock, Download, Plus, Info, AlertCircle, Search } from "lucide-react";
+import { Film, Tv, Star, CheckCircle2, Clock, Download, Info, AlertCircle, Search } from "lucide-react";
 
 interface MediaCardProps {
     item: TmdbMediaItem;
@@ -16,7 +15,7 @@ interface MediaCardProps {
     compact?: boolean;
 }
 
-export function MediaCard({ item, availability, onSelect, onRequest, compact = false }: MediaCardProps) {
+export function MediaCard({ item, availability, onSelect }: MediaCardProps) {
     const [imageError, setImageError] = useState(false);
     const [fallbackError, setFallbackError] = useState(false);
     const releaseYear = item.releaseDate ? item.releaseDate.split("-")[0] : "";
@@ -181,33 +180,12 @@ export function MediaCard({ item, availability, onSelect, onRequest, compact = f
                 {/* Dark Gradient Overlay for Typography */}
                 <div className="absolute inset-0 bg-gradient-to-t from-muted/60 dark:from-[#14141c] via-card dark:via-[#14141c]/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
-                {/* Quick Action Overlay on Hover */}
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 bg-black/60 backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-all duration-200">
-                    <Button 
-                        size="sm" 
-                        className="w-full h-8 text-xs font-semibold rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onSelect(item);
-                        }}
-                    >
+                {/* Non-interactive hover cue: clicking anywhere on the card always opens the detail modal */}
+                <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-4 bg-black/50 backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-all duration-200">
+                    <div className="w-full h-8 text-xs font-semibold rounded-lg bg-primary text-primary-foreground shadow-md flex items-center justify-center gap-1.5">
                         <Info className="h-3.5 w-3.5" />
                         <span>View Details</span>
-                    </Button>
-                    {!inLibrary && !isRequested && onRequest && !isNc17OrDisallowedRating(item.certification) && (
-                        <Button 
-                            size="sm" 
-                            variant="secondary"
-                            className="w-full h-8 text-xs font-semibold rounded-lg bg-muted/50 dark:bg-white/10 hover:bg-white/20 text-foreground dark:text-white border border-border/70 dark:border-white/20 shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onRequest(item);
-                            }}
-                        >
-                            <Plus className="h-3.5 w-3.5" />
-                            <span>Quick Request</span>
-                        </Button>
-                    )}
+                    </div>
                 </div>
             </div>
 

@@ -244,7 +244,10 @@ export function BookDetailModal({
     return (
         <>
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-3xl lg:max-w-4xl max-h-[90vh] sm:max-h-[92vh] bg-popover dark:bg-[#0c0c12] border border-border/60 shadow-2xl p-0 overflow-y-auto overflow-x-hidden sm:rounded-xl scrollbar-thin text-foreground">
+            <DialogContent
+                onOpenAutoFocus={(e) => e.preventDefault()}
+                className="w-[calc(100vw-2rem)] sm:max-w-3xl lg:max-w-4xl max-h-[90vh] sm:max-h-[92vh] bg-popover dark:bg-[#0c0c12] border border-border/60 shadow-2xl p-0 overflow-y-auto overflow-x-hidden sm:rounded-xl scrollbar-thin text-foreground"
+            >
                 <div className="flex flex-col min-h-0 min-w-0 w-full overflow-x-hidden">
                     {/* Header Background Banner */}
                     <div className="relative h-28 sm:h-36 w-full bg-gradient-to-r from-muted/60 dark:from-slate-900/90 via-background/95 to-background flex items-end p-4 sm:p-6 overflow-hidden border-b border-border/40 shrink-0">
@@ -501,6 +504,7 @@ export function BookDetailModal({
                                 </Button>
                             ) : (
                                 <Button 
+                                    type="button"
                                     size="sm" 
                                     onClick={handleRequest}
                                     disabled={requesting}

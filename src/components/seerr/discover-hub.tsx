@@ -5,8 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { 
     getDiscoverHomeAction, 
     getDiscoverMediaAction, 
-    searchMediaAction,
-    submitMediaRequestAction 
+    searchMediaAction
 } from "@/app/seerr-actions";
 import { withTimeout, isStaleDeploymentError, triggerDeploymentRecoveryReload } from "@/lib/client-recovery";
 import { 
@@ -566,45 +565,6 @@ export function DiscoverHub({ isAdmin, initialTab = "discover", initialSection =
     }, [loading, heroItem, section]);
 
 
-    const handleQuickRequest = async (item: TmdbMediaItem) => {
-        try {
-            const res = await submitMediaRequestAction({
-                mediaType: item.mediaType,
-                tmdbId: item.id,
-                title: item.title,
-                releaseYear: item.releaseDate ? item.releaseDate.split("-")[0] : undefined,
-                posterPath: item.posterPath || undefined,
-                backdropPath: item.backdropPath || undefined,
-                overview: item.overview,
-                isKids: section === "kids",
-                contentRating: item.certification,
-                seasons: item.mediaType === "tv" ? "all" : undefined
-            });
-            if (res.success) {
-                const updatedStatus: MediaAvailabilityStatus = {
-                    inLibrary: false,
-                    isRequested: true,
-                    requestStatus: res.request?.status || "APPROVED"
-                };
-                setAvailabilityMap(prev => {
-                    const next = {
-                        ...prev,
-                        [item.id]: updatedStatus
-                    };
-                    if (tabCacheRef.current.home?.[section]) {
-                        tabCacheRef.current.home[section].availabilityMap = next;
-                    }
-                    return next;
-                });
-                if (item.mediaType === "movie") {
-                    setMovieAvailabilityMap(prev => ({ ...prev, [item.id]: updatedStatus }));
-                } else {
-                    setTvAvailabilityMap(prev => ({ ...prev, [item.id]: updatedStatus }));
-                }
-            }
-        } catch (e) {}
-    };
-
     const handlePlayTrailerFromHero = (item: TmdbMediaItem) => {
         setSelectedMedia({ id: item.id, type: item.mediaType, certification: item.certification, item });
     };
@@ -899,7 +859,6 @@ export function DiscoverHub({ isAdmin, initialTab = "discover", initialSection =
                                                     item={item}
                                                     availability={movieAvailabilityMap[item.id]}
                                                     onSelect={(selected) => setSelectedMedia({ id: selected.id, type: selected.mediaType, certification: selected.certification, item: selected })}
-                                                    onRequest={handleQuickRequest}
                                                 />
                                             ))}
                                         </div>
@@ -930,7 +889,6 @@ export function DiscoverHub({ isAdmin, initialTab = "discover", initialSection =
                                                     item={item}
                                                     availability={tvAvailabilityMap[item.id]}
                                                     onSelect={(selected) => setSelectedMedia({ id: selected.id, type: selected.mediaType, certification: selected.certification, item: selected })}
-                                                    onRequest={handleQuickRequest}
                                                 />
                                             ))}
                                         </div>
@@ -1022,7 +980,6 @@ export function DiscoverHub({ isAdmin, initialTab = "discover", initialSection =
                             item={heroItem}
                             availability={availabilityMap[heroItem.id]}
                             onSelect={(selected) => setSelectedMedia({ id: selected.id, type: selected.mediaType, certification: selected.certification, item: selected })}
-                            onRequest={handleQuickRequest}
                             onPlayTrailer={handlePlayTrailerFromHero}
                         />
                     )}
@@ -1043,7 +1000,6 @@ export function DiscoverHub({ isAdmin, initialTab = "discover", initialSection =
                                     items={sec.items}
                                     availabilityMap={availabilityMap}
                                     onSelect={(selected) => setSelectedMedia({ id: selected.id, type: selected.mediaType, certification: selected.certification, item: selected })}
-                                    onRequest={handleQuickRequest}
                                 />
                             ))}
 
@@ -1127,7 +1083,6 @@ export function DiscoverHub({ isAdmin, initialTab = "discover", initialSection =
                                     item={item}
                                     availability={availabilityMap[item.id]}
                                     onSelect={(selected) => setSelectedMedia({ id: selected.id, type: selected.mediaType, certification: selected.certification, item: selected })}
-                                    onRequest={handleQuickRequest}
                                 />
                             ))}
                         </div>

@@ -19,7 +19,6 @@ export function HeroSpotlight({
     item,
     availability,
     onSelect,
-    onRequest,
     onPlayTrailer
 }: HeroSpotlightProps) {
     const [backdropError, setBackdropError] = useState(false);
@@ -106,11 +105,11 @@ export function HeroSpotlight({
                         </Button>
                     )}
 
-                    {!inLibrary && !isRequested && onRequest && !isNc17OrDisallowedRating(item.certification) && (
+                    {!inLibrary && !isRequested && !isNc17OrDisallowedRating(item.certification) && (
                         <Button
                             size="lg"
                             className="h-10 sm:h-11 px-5 rounded-xl font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20 transition-all active:scale-95 flex items-center gap-2"
-                            onClick={() => onRequest(item)}
+                            onClick={() => onSelect(item)}
                         >
                             <Plus className="h-4 w-4" />
                             <span>Request Content</span>

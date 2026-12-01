@@ -89,6 +89,13 @@ export function MediaDetailModal({
 
     // Carousel ref & scroll controller for Similar Titles
     const carouselRef = useRef<HTMLDivElement>(null);
+    const requestSectionRef = useRef<HTMLDivElement>(null);
+    const scrollToRequestSection = () => {
+        setActiveTab("request");
+        requestAnimationFrame(() => {
+            requestSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+    };
     const scrollCarousel = (direction: "left" | "right") => {
         if (carouselRef.current) {
             const offset = direction === "left" ? -320 : 320;
@@ -560,7 +567,10 @@ export function MediaDetailModal({
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-4xl lg:max-w-5xl max-h-[90vh] sm:max-h-[92vh] bg-popover dark:bg-[#0c0c12] border-border/60 p-0 overflow-y-auto overflow-x-hidden shadow-2xl rounded-2xl sm:rounded-3xl scrollbar-thin text-foreground">
+            <DialogContent
+                onOpenAutoFocus={(e) => e.preventDefault()}
+                className="w-[calc(100vw-2rem)] sm:max-w-4xl lg:max-w-5xl max-h-[90vh] sm:max-h-[92vh] bg-popover dark:bg-[#0c0c12] border-border/60 p-0 overflow-y-auto overflow-x-hidden shadow-2xl rounded-2xl sm:rounded-3xl scrollbar-thin text-foreground"
+            >
                 {!details ? (
                     <div className="flex flex-col items-center justify-center p-20 space-y-4">
                         <div className="w-10 h-10 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
@@ -832,25 +842,14 @@ export function MediaDetailModal({
                                                 </div>
                                             ) : (
                                                 <Button
+                                                    type="button"
                                                     size="sm"
                                                     className="h-8 sm:h-9 px-4 rounded-xl font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/25 active:scale-95 transition-all flex items-center gap-1.5 text-xs"
-                                                    disabled={submitting}
-                                                    onClick={() => {
-                                                        if (isTv) {
-                                                            setActiveTab("request");
-                                                        } else {
-                                                            handleSubmitRequest();
-                                                        }
-                                                    }}
+                                                    disabled={loading || submitting}
+                                                    onClick={scrollToRequestSection}
                                                 >
-                                                    {submitting ? (
-                                                        <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                                    ) : (
-                                                        <>
-                                                            <Plus className="h-3.5 w-3.5" />
-                                                            <span>{isTv ? "Configure & Request" : "Request Movie"}</span>
-                                                        </>
-                                                    )}
+                                                    <Plus className="h-3.5 w-3.5" />
+                                                    <span>{isTv ? "Configure & Request" : "Request Options"}</span>
                                                 </Button>
                                             )}
 
@@ -1026,7 +1025,7 @@ export function MediaDetailModal({
                                     ) : null}
 
                                     {/* Request Submission Card */}
-                                    <div className="p-4 sm:p-5 rounded-2xl bg-card dark:bg-[#121218] border border-border/60 space-y-3.5">
+                                    <div ref={requestSectionRef} className="p-4 sm:p-5 rounded-2xl bg-card dark:bg-[#121218] border border-border/60 space-y-3.5">
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                             <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
                                                 <Plus className="h-4 w-4 text-primary" />
@@ -1190,13 +1189,19 @@ export function MediaDetailModal({
 
                                         {/* Primary Submit Button */}
                                         <Button
+                                            type="button"
                                             size="lg"
                                             className="w-full h-10 text-sm font-bold rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/25 transition-all active:scale-95 flex items-center justify-center gap-2"
-                                            disabled={submitting || isDisallowed || isMatureInKids || (isTv && selectedSeasons.length === 0)}
+                                            disabled={loading || submitting || isDisallowed || isMatureInKids || (isTv && selectedSeasons.length === 0)}
                                             onClick={handleSubmitRequest}
                                         >
                                             {submitting ? (
                                                 <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                            ) : loading ? (
+                                                <>
+                                                    <RefreshCw className="h-4 w-4 animate-spin" />
+                                                    <span>Checking availability...</span>
+                                                </>
                                             ) : isDisallowed ? (
                                                 <>
                                                     <ShieldAlert className="h-4 w-4" />
