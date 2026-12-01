@@ -626,6 +626,7 @@ export function MediaDetailModal({
     const isMatureInKids = Boolean(isKids && isAdultOrMatureRating(details?.certification));
     const isPgSafe = Boolean(isKids && isKidsSafeRating(details?.certification));
     const isPg13OrUnrated = Boolean(isKids && !isMatureInKids && !isPgSafe);
+    const needsKidsApproval = Boolean(isKids && isPg13OrUnrated && quotaData?.accountTier !== "ADMIN");
 
     // Arr monitoring breakdown
     const arrDetails = availability?.arrMonitoring;
@@ -947,7 +948,7 @@ export function MediaDetailModal({
                                                             ) : (
                                                                 <>
                                                                     <Check className="h-3.5 w-3.5" />
-                                                                    <span>Confirm Request{canRequest4k ? (is4k ? " (4K UHD)" : " (1080p)") : ""}</span>
+                                                                    <span>{needsKidsApproval ? "Confirm Approval Request" : "Confirm Request"}{canRequest4k ? (is4k ? " (4K UHD)" : " (1080p)") : ""}</span>
                                                                 </>
                                                             )}
                                                         </Button>
@@ -1212,6 +1213,18 @@ export function MediaDetailModal({
                                             </div>
                                         </div>
 
+                                        {/* Kids PG-13 / Unrated Admin Approval Notice */}
+                                        {isKids && isPg13OrUnrated && !inLibrary && !isDisallowed && !isMatureInKids && (
+                                            <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 text-xs font-medium flex items-start gap-2">
+                                                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+                                                <span>
+                                                    {details.certification
+                                                        ? `Rated ${details.certification} — Admin Approval Required: Requests for PG-13 titles in Kids & Family mode are sent to an administrator for approval instead of auto-downloading.`
+                                                        : "Unrated in Kids Mode — Admin Approval Required: Requests without a verified G/PG rating in Kids & Family mode are held for administrator review."}
+                                                </span>
+                                            </div>
+                                        )}
+
                                         {/* 4K UHD Quality Selection Toggle */}
                                         {canRequest4k && !isMatureInKids && !isDisallowed && (
                                             <div className="flex items-center justify-between p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30">
@@ -1388,7 +1401,10 @@ export function MediaDetailModal({
                                                 <>
                                                     <Plus className="h-4 w-4" />
                                                     <span>
-                                                        Request {isTv ? `${selectedSeasons.length} Season(s)` : "Movie"}{canRequest4k ? ` (${is4k ? "4K UHD" : "1080p"})` : ""}
+                                                        {needsKidsApproval
+                                                            ? `Request Approval ${isTv ? `(${selectedSeasons.length} Season(s))` : "for Movie"}`
+                                                            : `Request ${isTv ? `${selectedSeasons.length} Season(s)` : "Movie"}`}
+                                                        {canRequest4k ? ` (${is4k ? "4K UHD" : "1080p"})` : ""}
                                                     </span>
                                                 </>
                                             )}
