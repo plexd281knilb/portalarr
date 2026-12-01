@@ -2,9 +2,9 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "agy: Root Orchestrator (Gemini 3.8 Flash High - Default)",
+      "label": "agy: Root Orchestrator (Orchestrator Neon - Default)",
       "type": "shell",
-      "command": "agy --model gemini-3.8-flash-high",
+      "command": "agy --model gemini-pro-orchestrator-neon",
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -17,7 +17,18 @@
       }
     },
     {
-      "label": "agy: Deep Architect (Gemini 4 Argon High - Escalation)",
+      "label": "agy: Deep Architect (Orchestrator Argon - Escalation)",
+      "type": "shell",
+      "command": "agy --model gemini-pro-orchestrator-g1-pro",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "new",
+        "group": "architect"
+      }
+    },
+    {
+      "label": "agy: Direct Deep Architect (Gemini 4 Argon High)",
       "type": "shell",
       "command": "agy --model gemini-4-argon-high",
       "problemMatcher": [],
@@ -28,9 +39,9 @@
       }
     },
     {
-      "label": "agy: Fallback Architect (Gemini 3.8 Flash High - Quota Fallback)",
+      "label": "agy: Fallback Architect (Gemini 4 Neon High - Quota Fallback)",
       "type": "shell",
-      "command": "agy --model gemini-3.8-flash-high",
+      "command": "agy --model gemini-4-neon-high",
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -39,9 +50,9 @@
       }
     },
     {
-      "label": "agy: Parallel Worker / Pinky (Gemini 3.8 Flash High)",
+      "label": "agy: Parallel Worker / Pinky (Gemini 4 Hydrogen High)",
       "type": "shell",
-      "command": "agy --model gemini-3.8-flash-high",
+      "command": "agy --model gemini-4-hydrogen-high",
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -50,9 +61,9 @@
       }
     },
     {
-      "label": "agy: Quick Task on Flash (Print Mode)",
+      "label": "agy: Quick Task on Hydrogen (Print Mode)",
       "type": "shell",
-      "command": "agy --model gemini-3.8-flash-high --print \"${input:prompt}\"",
+      "command": "agy --model gemini-4-hydrogen-high --print \"${input:prompt}\"",
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -60,9 +71,9 @@
       }
     },
     {
-      "label": "agy: Light Recon & Search (Gemini 3.5 Flash Lite)",
+      "label": "agy: Light Recon & Search (Gemini 4 Hydrogen Low)",
       "type": "shell",
-      "command": "agy --model gemini-3.5-flash-lite --print \"${input:prompt}\"",
+      "command": "agy --model gemini-4-hydrogen-low --print \"${input:prompt}\"",
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -94,7 +105,7 @@
     {
       "id": "prompt",
       "type": "promptString",
-      "description": "Enter the prompt for the Gemini Flash worker"
+      "description": "Enter the prompt for the Gemini 4 Hydrogen worker"
     }
   ]
 }

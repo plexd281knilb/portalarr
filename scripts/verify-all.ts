@@ -3050,28 +3050,33 @@ async function runTestSuite() {
         const tasks: any[] = tasksJson.tasks || [];
 
         const rootTask = tasks.find((t) => t.label?.includes("Root Orchestrator"));
-        if (!rootTask || !rootTask.command?.includes("gemini-3.8-flash-high")) {
-            throw new Error("Root Orchestrator task must target gemini-3.8-flash-high by default");
+        if (!rootTask || !rootTask.command?.includes("gemini-pro-orchestrator-neon")) {
+            throw new Error("Root Orchestrator task must target gemini-pro-orchestrator-neon by default");
         }
 
-        const architectTask = tasks.find((t) => t.label?.includes("Deep Architect"));
-        if (!architectTask || !architectTask.command?.includes("gemini-4-argon-high")) {
-            throw new Error("Deep Architect task must target gemini-4-argon-high for escalation");
+        const architectTask = tasks.find((t) => t.label?.includes("Deep Architect") && !t.label?.includes("Direct Deep Architect"));
+        if (!architectTask || !architectTask.command?.includes("gemini-pro-orchestrator-g1-pro")) {
+            throw new Error("Deep Architect task must target gemini-pro-orchestrator-g1-pro for escalation");
+        }
+
+        const directArchitectTask = tasks.find((t) => t.label?.includes("Direct Deep Architect"));
+        if (!directArchitectTask || !directArchitectTask.command?.includes("gemini-4-argon-high")) {
+            throw new Error("Direct Deep Architect task must target gemini-4-argon-high");
         }
 
         const fallbackTask = tasks.find((t) => t.label?.includes("Fallback Architect"));
-        if (!fallbackTask || !fallbackTask.command?.includes("gemini-3.8-flash-high")) {
-            throw new Error("Fallback Architect task must target gemini-3.8-flash-high for quota fallback");
+        if (!fallbackTask || !fallbackTask.command?.includes("gemini-4-neon-high")) {
+            throw new Error("Fallback Architect task must target gemini-4-neon-high for quota fallback");
         }
 
         const workerTask = tasks.find((t) => t.label?.includes("Parallel Worker"));
-        if (!workerTask || !workerTask.command?.includes("gemini-3.8-flash-high")) {
-            throw new Error("Parallel Worker task must target gemini-3.8-flash-high");
+        if (!workerTask || !workerTask.command?.includes("gemini-4-hydrogen-high")) {
+            throw new Error("Parallel Worker task must target gemini-4-hydrogen-high");
         }
 
         const lightReconTask = tasks.find((t) => t.label?.includes("Light Recon"));
-        if (!lightReconTask || !lightReconTask.command?.includes("gemini-3.5-flash-lite")) {
-            throw new Error("Light Recon task must target gemini-3.5-flash-lite");
+        if (!lightReconTask || !lightReconTask.command?.includes("gemini-4-hydrogen-low")) {
+            throw new Error("Light Recon task must target gemini-4-hydrogen-low");
         }
 
         // Verify strictly Gemini models are used across all tasks
@@ -3099,8 +3104,11 @@ async function runTestSuite() {
         if (!skillContent.includes("deep-architect") || !skillContent.includes("execution-worker")) {
             throw new Error("Skill missing required subagent definitions");
         }
-        if (!skillContent.includes("Fallback Model") || !skillContent.includes("Gemini 3.8 Flash")) {
-            throw new Error("Skill missing Argon-to-Flash fallback protocol");
+        if (!skillContent.includes("Fallback Model") || !skillContent.includes("Gemini 4 Neon")) {
+            throw new Error("Skill missing Argon-to-Neon fallback protocol");
+        }
+        if (!skillContent.includes("gemini-pro-orchestrator-neon")) {
+            throw new Error("Skill missing gemini-pro-orchestrator-neon reference");
         }
 
         // 3. Verify GEMINI.md contains the orchestration rules
@@ -3108,6 +3116,9 @@ async function runTestSuite() {
         const geminiMdContent = fs.readFileSync(geminiMdPath, "utf-8");
         if (!geminiMdContent.includes("Multi-Tier Gemini Subagent Orchestration Architecture")) {
             throw new Error("GEMINI.md missing Multi-Tier Gemini Subagent Orchestration section");
+        }
+        if (!geminiMdContent.includes("gemini-pro-orchestrator-neon") || !geminiMdContent.includes("gemini-pro-orchestrator-g1-pro")) {
+            throw new Error("GEMINI.md missing Gemini 4 Orchestrator model identifiers");
         }
     });
 
