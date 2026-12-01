@@ -1702,6 +1702,30 @@ async function runTestSuite() {
             await prisma.user.delete({ where: { id: quotaUser.id } }).catch(() => {});
         }
 
+        // Regression guard: ensure clicking media/book cards or opening detail modals cannot trigger accidental requests
+        const seerrFs = await import("fs");
+        const seerrPath = await import("path");
+        const mediaCardSrc = seerrFs.readFileSync(seerrPath.join(process.cwd(), "src", "components", "seerr", "media-card.tsx"), "utf-8");
+        if (mediaCardSrc.includes("Quick Request") || !mediaCardSrc.includes("pointer-events-none")) {
+            throw new Error("media-card.tsx must remove Quick Request button and mark hover overlay pointer-events-none");
+        }
+        const discoverHubSrc = seerrFs.readFileSync(seerrPath.join(process.cwd(), "src", "components", "seerr", "discover-hub.tsx"), "utf-8");
+        if (discoverHubSrc.includes("handleQuickRequest") || discoverHubSrc.includes("submitMediaRequestAction")) {
+            throw new Error("discover-hub.tsx must not bypass detail modal confirmation with handleQuickRequest/submitMediaRequestAction");
+        }
+        const mediaDetailSrc = seerrFs.readFileSync(seerrPath.join(process.cwd(), "src", "components", "seerr", "media-detail-modal.tsx"), "utf-8");
+        if (
+            !mediaDetailSrc.includes("onOpenAutoFocus={(e) => e.preventDefault()}") ||
+            !mediaDetailSrc.includes("scrollToRequestSection") ||
+            mediaDetailSrc.includes("handleSubmitRequest()")
+        ) {
+            throw new Error("media-detail-modal.tsx must suppress open auto-focus and route the hero CTA to scrollToRequestSection instead of direct submit");
+        }
+        const bookDetailSrc = seerrFs.readFileSync(seerrPath.join(process.cwd(), "src", "components", "seerr", "book-detail-modal.tsx"), "utf-8");
+        if (!bookDetailSrc.includes("onOpenAutoFocus={(e) => e.preventDefault()}")) {
+            throw new Error("book-detail-modal.tsx must suppress open auto-focus");
+        }
+
         await prisma.mediaRequest.delete({ where: { id: testReq.id } });
     });
 

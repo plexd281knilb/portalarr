@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { BookDiscoveryItem } from "@/lib/books/book-types";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { 
     BookOpen, 
     Headphones, 
@@ -11,7 +10,6 @@ import {
     CheckCircle2, 
     Clock, 
     Download, 
-    Plus, 
     Info, 
     Bookmark,
     Search 
@@ -33,7 +31,7 @@ interface BookCardProps {
     compact?: boolean;
 }
 
-export function BookCard({ item, availability, onSelect, onRequest, compact = false }: BookCardProps) {
+export function BookCard({ item, availability, onSelect }: BookCardProps) {
     const [imageError, setImageError] = useState(false);
     const isAudiobook = item.mediaType === "audiobook";
     const status = availability?.status || item.availability?.status || "NOT_AVAILABLE";
@@ -158,37 +156,21 @@ export function BookCard({ item, availability, onSelect, onRequest, compact = fa
                     </div>
                 )}
 
-                {/* Hover Quick Action Button */}
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center p-3">
-                    <Button 
-                        size="sm" 
-                        className="rounded-full shadow-lg font-semibold gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-8 px-3"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            if (onRequest) {
-                                onRequest(item);
-                            } else {
-                                onSelect(item);
-                            }
-                        }}
-                    >
+                {/* Non-interactive hover cue: clicking anywhere on the card always opens the detail modal */}
+                <div className="absolute inset-0 pointer-events-none bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center p-3">
+                    <div className="rounded-full shadow-lg font-semibold gap-1.5 bg-primary text-primary-foreground text-xs h-8 px-3 inline-flex items-center justify-center">
                         {status === "AVAILABLE" ? (
                             <>
                                 <BookOpen className="h-3.5 w-3.5" />
                                 <span>View Book</span>
                             </>
-                        ) : status === "NOT_AVAILABLE" ? (
-                            <>
-                                <Plus className="h-3.5 w-3.5" />
-                                <span>Request</span>
-                            </>
                         ) : (
                             <>
                                 <Info className="h-3.5 w-3.5" />
-                                <span>Details</span>
+                                <span>View Details</span>
                             </>
                         )}
-                    </Button>
+                    </div>
                 </div>
             </div>
 
