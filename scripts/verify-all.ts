@@ -1569,26 +1569,33 @@ async function runTestSuite() {
         }
 
         // Progressive Sequential Search Verification (Movies, TV Shows, Books, Audiobooks)
-        const { searchMediaAction } = await import("../src/app/seerr-actions");
-        const emptySearch = await searchMediaAction("");
-        if (!emptySearch.success || emptySearch.items.length !== 0) {
-            throw new Error("Expected empty query to return empty items immediately");
-        }
+        const prevSearchAuth = process.env.PORTALARR_TEST_AUTH;
+        process.env.PORTALARR_TEST_AUTH = "true";
+        try {
+            const { searchMediaAction } = await import("../src/app/seerr-actions");
+            const emptySearch = await searchMediaAction("");
+            if (!emptySearch.success || emptySearch.items.length !== 0) {
+                throw new Error("Expected empty query to return empty items immediately");
+            }
 
-        const movieSearch = await searchMediaAction("Inception", 1, false, "movie");
-        if (!movieSearch.success || !Array.isArray(movieSearch.items)) {
-            throw new Error("Expected movie search to succeed");
-        }
-        if (movieSearch.items.length > 0 && movieSearch.items.some(i => i.mediaType !== "movie")) {
-            throw new Error("Expected movie search to only return movies");
-        }
+            const movieSearch = await searchMediaAction("Inception", 1, false, "movie");
+            if (!movieSearch.success || !Array.isArray(movieSearch.items)) {
+                throw new Error("Expected movie search to succeed");
+            }
+            if (movieSearch.items.length > 0 && movieSearch.items.some(i => i.mediaType !== "movie")) {
+                throw new Error("Expected movie search to only return movies");
+            }
 
-        const tvSearch = await searchMediaAction("Breaking Bad", 1, false, "tv");
-        if (!tvSearch.success || !Array.isArray(tvSearch.items)) {
-            throw new Error("Expected tv search to succeed");
-        }
-        if (tvSearch.items.length > 0 && tvSearch.items.some(i => i.mediaType !== "tv")) {
-            throw new Error("Expected tv search to only return tv shows");
+            const tvSearch = await searchMediaAction("Breaking Bad", 1, false, "tv");
+            if (!tvSearch.success || !Array.isArray(tvSearch.items)) {
+                throw new Error("Expected tv search to succeed");
+            }
+            if (tvSearch.items.length > 0 && tvSearch.items.some(i => i.mediaType !== "tv")) {
+                throw new Error("Expected tv search to only return tv shows");
+            }
+        } finally {
+            if (prevSearchAuth === undefined) delete process.env.PORTALARR_TEST_AUTH;
+            else process.env.PORTALARR_TEST_AUTH = prevSearchAuth;
         }
 
         // Wave 3 Seerr regressions: dual 1080p child quota exclusion, decline cascade, Book "Failed - ..." mapping
@@ -1724,7 +1731,189 @@ async function runTestSuite() {
             await prisma.user.delete({ where: { id: quotaUser.id } }).catch(() => {});
         }
 
-        // Regression guard: ensure clicking media/book cards or opening detail modals cannot trigger accidental requests
+        // Regression guard: auth gates, trial/kids approval gates, dedup, and modal safety invariants
+        const prevDeepAuth = process.env.PORTALARR_TEST_AUTH;
+        const prevDeepUid = process.env.PORTALARR_TEST_USER_ID;
+        try {
+            const {
+                getMediaDetailsAction,
+                searchMediaAction: searchMediaGuarded,
+                submitMediaRequestAction,
+                requestTvEpisodesAction: reqTvEpisodesGuarded
+            } = await import("../src/app/seerr-actions");
+            const { submitBookOrAudiobookRequestAction } = await import("../src/app/book-actions");
+
+            // 1. Unauthenticated discovery & detail actions must fail closed
+            process.env.PORTALARR_TEST_AUTH = "false";
+            delete process.env.PORTALARR_TEST_USER_ID;
+            const unauthDetails = await getMediaDetailsAction(693134, "movie");
+            if (unauthDetails.success || !String(unauthDetails.error || "").toLowerCase().includes("unauthorized")) {
+                throw new Error(`Expected unauthenticated getMediaDetailsAction to fail closed, got: ${JSON.stringify(unauthDetails)}`);
+            }
+            const unauthSearch = await searchMediaGuarded("Inception");
+            if (unauthSearch.success || !String(unauthSearch.error || "").toLowerCase().includes("unauthorized")) {
+                throw new Error(`Expected unauthenticated searchMediaAction to fail closed, got: ${JSON.stringify(unauthSearch)}`);
+            }
+
+            // 2. Trial episode request must stage PENDING approval instead of auto-dispatching to Sonarr
+            process.env.PORTALARR_TEST_AUTH = "true";
+            const trialEpUser = await prisma.user.create({
+                data: {
+                    username: `seerr_trial_ep_${Date.now()}`,
+                    email: `seerr_trial_ep_${Date.now()}@test.com`,
+                    password: "mock",
+                    role: "USER",
+                    status: "TRIAL",
+                    membershipTier: "TRIAL",
+                    requestLimitMovies: 3,
+                    requestLimitTv: 3
+                }
+            });
+            const prevGlobalSeerr = await prisma.settings.findUnique({ where: { id: "global" } });
+            await prisma.settings.upsert({
+                where: { id: "global" },
+                update: { seerrTrialAutoApprove: false, seerrKidsRequireApprovalPg13: true, seerrAutoApproveAll: false },
+                create: { id: "global", seerrTrialAutoApprove: false, seerrKidsRequireApprovalPg13: true, seerrAutoApproveAll: false }
+            });
+            const epTmdbId = 9876543;
+            const kidsMovieTmdbId = 9876544;
+            let testBookLibId: string | null = null;
+            try {
+                process.env.PORTALARR_TEST_USER_ID = trialEpUser.id;
+                const trialEpRes = await reqTvEpisodesGuarded({
+                    tmdbId: epTmdbId,
+                    title: "Trial Episode Gate Show",
+                    contentRating: "TV-14",
+                    episodes: [{ seasonNumber: 1, episodeNumber: 1 }]
+                });
+                if (!trialEpRes.success || !(trialEpRes as any).pendingApproval) {
+                    throw new Error(`Expected Trial TV episode request to stage PENDING approval, got: ${JSON.stringify(trialEpRes)}`);
+                }
+                const stagedEpReq = await prisma.mediaRequest.findFirst({
+                    where: { tmdbId: epTmdbId, mediaType: "tv", requestedByUserId: trialEpUser.id }
+                });
+                if (!stagedEpReq || stagedEpReq.status !== "PENDING") {
+                    throw new Error(`Expected PENDING MediaRequest row for trial episode request, got: ${stagedEpReq?.status}`);
+                }
+
+                // 3. Kids PG-13 routes to PENDING approval (not hard-blocked), while Kids R is hard-blocked;
+                //    also verify Main request does not block Kids request for the same tmdbId
+                const mainReq = await prisma.mediaRequest.create({
+                    data: {
+                        mediaType: "movie",
+                        tmdbId: kidsMovieTmdbId,
+                        title: "Kids PG13 Test Movie",
+                        status: "APPROVED",
+                        isKids: false,
+                        is4k: false,
+                        requestedByUsername: "test_member"
+                    }
+                });
+                try {
+                    const kidsRRes = await submitMediaRequestAction({
+                        mediaType: "movie",
+                        tmdbId: kidsMovieTmdbId + 1,
+                        title: "Kids Blocked R Movie",
+                        isKids: true,
+                        contentRating: "R"
+                    });
+                    if (kidsRRes.success) {
+                        throw new Error("Expected Kids R-rated request to be hard-blocked");
+                    }
+
+                    const kidsPg13Res = await submitMediaRequestAction({
+                        mediaType: "movie",
+                        tmdbId: kidsMovieTmdbId,
+                        title: "Kids PG13 Test Movie",
+                        isKids: true,
+                        contentRating: "PG-13"
+                    });
+                    if (!kidsPg13Res.success || kidsPg13Res.request?.status !== "PENDING" || !kidsPg13Res.request?.isKids) {
+                        throw new Error(`Expected Kids PG-13 to stage PENDING isKids=true request, got: ${JSON.stringify(kidsPg13Res)}`);
+                    }
+                } finally {
+                    await prisma.mediaRequest.deleteMany({ where: { tmdbId: { in: [kidsMovieTmdbId, kidsMovieTmdbId + 1] } } }).catch(() => {});
+                    void mainReq;
+                }
+
+                // 4. Book request deduplication prevents duplicate active BookRequest rows
+                const fullBookUser = await prisma.user.create({
+                    data: {
+                        username: `book_dedup_${Date.now()}`,
+                        email: `book_dedup_${Date.now()}@test.com`,
+                        password: "mock",
+                        role: "USER",
+                        status: "APPROVED",
+                        accountType: "FULL"
+                    }
+                });
+                try {
+                    const testLib = await prisma.library.create({
+                        data: {
+                            name: `Test Dedup Lib ${Date.now()}`,
+                            path: "/tmp/test-dedup-lib",
+                            mediaType: "ebook",
+                            allowedUsers: "*"
+                        }
+                    });
+                    testBookLibId = testLib.id;
+                    process.env.PORTALARR_TEST_USER_ID = fullBookUser.id;
+                    const firstBookRes = await submitBookOrAudiobookRequestAction({
+                        title: "Dedup Verification Book",
+                        author: "Test Author",
+                        mediaType: "ebook",
+                        libraryId: testLib.id,
+                        sendToKindle: false
+                    });
+                    if (!firstBookRes.success || (firstBookRes as any).duplicate) {
+                        throw new Error(`Expected first book request to succeed without duplicate flag, got: ${JSON.stringify(firstBookRes)}`);
+                    }
+                    const secondBookRes = await submitBookOrAudiobookRequestAction({
+                        title: "Dedup Verification Book",
+                        author: "Test Author",
+                        mediaType: "ebook",
+                        libraryId: testLib.id,
+                        sendToKindle: false
+                    });
+                    if (!secondBookRes.success || !(secondBookRes as any).duplicate) {
+                        throw new Error(`Expected second identical book request to return duplicate=true, got: ${JSON.stringify(secondBookRes)}`);
+                    }
+                    const dupCount = await prisma.bookRequest.count({
+                        where: { title: "Dedup Verification Book", libraryId: testLib.id }
+                    });
+                    if (dupCount !== 1) {
+                        throw new Error(`Expected exactly 1 BookRequest row after duplicate submit, got: ${dupCount}`);
+                    }
+                } finally {
+                    if (testBookLibId) {
+                        await prisma.bookRequest.deleteMany({ where: { libraryId: testBookLibId } }).catch(() => {});
+                        await prisma.mediaRequest.deleteMany({ where: { bookLibraryId: testBookLibId } }).catch(() => {});
+                        await prisma.library.delete({ where: { id: testBookLibId } }).catch(() => {});
+                    }
+                    await prisma.mediaRequest.deleteMany({ where: { requestedByUserId: fullBookUser.id } }).catch(() => {});
+                    await prisma.user.delete({ where: { id: fullBookUser.id } }).catch(() => {});
+                }
+            } finally {
+                if (prevGlobalSeerr) {
+                    await prisma.settings.update({
+                        where: { id: "global" },
+                        data: {
+                            seerrTrialAutoApprove: prevGlobalSeerr.seerrTrialAutoApprove,
+                            seerrKidsRequireApprovalPg13: prevGlobalSeerr.seerrKidsRequireApprovalPg13,
+                            seerrAutoApproveAll: prevGlobalSeerr.seerrAutoApproveAll
+                        }
+                    }).catch(() => {});
+                }
+                await prisma.mediaRequest.deleteMany({ where: { tmdbId: epTmdbId } }).catch(() => {});
+                await prisma.user.delete({ where: { id: trialEpUser.id } }).catch(() => {});
+            }
+        } finally {
+            process.env.PORTALARR_TEST_AUTH = prevDeepAuth;
+            if (prevDeepUid === undefined) delete process.env.PORTALARR_TEST_USER_ID;
+            else process.env.PORTALARR_TEST_USER_ID = prevDeepUid;
+        }
+
+        // Static UI & export invariants
         const seerrFs = await import("fs");
         const seerrPath = await import("path");
         const mediaCardSrc = seerrFs.readFileSync(seerrPath.join(process.cwd(), "src", "components", "seerr", "media-card.tsx"), "utf-8");
@@ -1739,13 +1928,35 @@ async function runTestSuite() {
         if (
             !mediaDetailSrc.includes("onOpenAutoFocus={(e) => e.preventDefault()}") ||
             !mediaDetailSrc.includes("scrollToRequestSection") ||
+            !mediaDetailSrc.includes("confirmHeroRequest") ||
+            !mediaDetailSrc.includes("highlightRequestSection") ||
+            !mediaDetailSrc.includes("loadSeqRef") ||
+            !mediaDetailSrc.includes("submittingRef") ||
+            !mediaDetailSrc.includes("confirmEpisodeKey") ||
+            !mediaDetailSrc.includes("e.stopPropagation()") ||
             mediaDetailSrc.includes("handleSubmitRequest()")
         ) {
-            throw new Error("media-detail-modal.tsx must suppress open auto-focus and route the hero CTA to scrollToRequestSection instead of direct submit");
+            throw new Error("media-detail-modal.tsx missing required modal/focus/race/confirmation guards");
         }
         const bookDetailSrc = seerrFs.readFileSync(seerrPath.join(process.cwd(), "src", "components", "seerr", "book-detail-modal.tsx"), "utf-8");
-        if (!bookDetailSrc.includes("onOpenAutoFocus={(e) => e.preventDefault()}")) {
-            throw new Error("book-detail-modal.tsx must suppress open auto-focus");
+        if (!bookDetailSrc.includes("onOpenAutoFocus={(e) => e.preventDefault()}") || !bookDetailSrc.includes("requestingRef")) {
+            throw new Error("book-detail-modal.tsx must suppress open auto-focus and guard concurrent submits");
+        }
+        const seriesModalSrc = seerrFs.readFileSync(seerrPath.join(process.cwd(), "src", "components", "seerr", "series-detail-modal.tsx"), "utf-8");
+        if (
+            !seriesModalSrc.includes("onOpenAutoFocus={(e) => e.preventDefault()}") ||
+            !seriesModalSrc.includes("confirmBatchRequest") ||
+            !seriesModalSrc.includes("isAdmin &&")
+        ) {
+            throw new Error("series-detail-modal.tsx must suppress auto-focus, confirm batch requests, and gate Monitor Series to admins");
+        }
+        const authorModalSrc = seerrFs.readFileSync(seerrPath.join(process.cwd(), "src", "components", "seerr", "author-detail-modal.tsx"), "utf-8");
+        if (!authorModalSrc.includes("onOpenAutoFocus={(e) => e.preventDefault()}") || !authorModalSrc.includes("isAdmin &&")) {
+            throw new Error("author-detail-modal.tsx must suppress auto-focus and gate Monitor Author to admins");
+        }
+        const bookActionsSrc = seerrFs.readFileSync(seerrPath.join(process.cwd(), "src", "app", "book-actions.ts"), "utf-8");
+        if (bookActionsSrc.includes("export async function fetchMissingSeriesSuggestions")) {
+            throw new Error("fetchMissingSeriesSuggestions must remain private in book-actions.ts");
         }
 
         await prisma.mediaRequest.delete({ where: { id: testReq.id } });

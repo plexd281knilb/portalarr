@@ -172,6 +172,44 @@ const MEDIA_DETAILS_CACHE_TTL = 10 * 60 * 1000; // 10 minutes
 let lastReconcileTime = 0;
 const RECONCILE_THROTTLE_MS = 30_000; // 30 seconds throttle to prevent redundant DB sweeps
 
+const inFlightMediaRequests = new Set<string>();
+
+function resolveMediaRequestAutoApprove(params: {
+    isAdmin: boolean;
+    isTrial: boolean;
+    isKids: boolean;
+    mediaType: "movie" | "tv";
+    contentRating?: string;
+    user: { autoApproveMovies?: boolean; autoApproveTv?: boolean };
+    settings: {
+        seerrKidsAutoApprovePg?: boolean | null;
+        seerrKidsRequireApprovalPg13?: boolean | null;
+        seerrTrialAutoApprove?: boolean | null;
+        seerrFullAutoApprove?: boolean | null;
+        seerrAutoApproveAll?: boolean | null;
+    } | null;
+}): boolean {
+    const { isAdmin, isTrial, isKids, mediaType, contentRating, user, settings } = params;
+    if (isAdmin) return true;
+    if (isKids) {
+        if (isKidsSafeRating(contentRating)) {
+            return settings?.seerrKidsAutoApprovePg ?? true;
+        }
+        return !(settings?.seerrKidsRequireApprovalPg13 ?? true);
+    }
+    if (isTrial) {
+        return settings?.seerrTrialAutoApprove ?? false;
+    }
+    let autoApprove = settings?.seerrFullAutoApprove ?? (settings?.seerrAutoApproveAll ?? true);
+    if (mediaType === "movie" && user.autoApproveMovies !== undefined) {
+        autoApprove = user.autoApproveMovies;
+    }
+    if (mediaType === "tv" && user.autoApproveTv !== undefined) {
+        autoApprove = user.autoApproveTv;
+    }
+    return autoApprove;
+}
+
 interface DiscoverHomeData {
     heroItem: TmdbMediaItem | null;
     sections: any[];
@@ -187,6 +225,7 @@ interface DiscoverHomeData {
  */
 export async function getDiscoverHomeAction(section: "main" | "kids" = "main") {
     try {
+        await verifyAuth();
         const isKids = section === "kids";
         const homeData = await getOrFetchMediaCache<DiscoverHomeData>(
             `discover:home:${section}`,
@@ -330,6 +369,7 @@ export async function getDiscoverMediaAction(
     isKids = false
 ) {
     try {
+        await verifyAuth();
         const cacheKey = `${category}:${mediaType}:${page}:${Boolean(isKids)}`;
         const cached = discoverMediaCache.get(cacheKey);
         let items: TmdbMediaItem[] = [];
@@ -414,6 +454,7 @@ export async function searchMediaAction(
     mediaType: "all" | "movie" | "tv" = "all"
 ) {
     try {
+        await verifyAuth();
         if (!query || !query.trim()) {
             return { success: true, items: [], availabilityMap: {} };
         }
@@ -470,6 +511,7 @@ export async function searchMediaAction(
  */
 export async function getMediaDetailsAction(tmdbId: number, mediaType: "movie" | "tv", isKids = false) {
     try {
+        await verifyAuth();
         const cacheKey = `${mediaType}:${tmdbId}`;
         const cached = mediaDetailsCache.get(cacheKey);
         let details: TmdbMediaDetail | null = null;
@@ -585,6 +627,10 @@ export async function requestTvEpisodesAction(payload: {
             throw new Error("NC-17 and adult-rated titles cannot be requested on this server.");
         }
 
+        if (containsAdultWords(payload.title) || containsAdultWords(payload.overview)) {
+            throw new Error("Adult or sexually explicit content cannot be requested.");
+        }
+
         if (payload.isKids && isAdultOrMatureRating(payload.contentRating)) {
             throw new Error("This title contains mature content and cannot be requested in the Kids section.");
         }
@@ -595,6 +641,7 @@ export async function requestTvEpisodesAction(payload: {
 
         const settings = await prisma.settings.findFirst({ where: { id: "global" } });
         const isTrial = (user.status === "TRIAL" || user.membershipTier === "TRIAL") && !isAdmin;
+        const isKids = Boolean(payload.isKids);
 
         // Enforce TV request quota even for partial/episode selections
         if (!isAdmin) {
@@ -637,7 +684,86 @@ export async function requestTvEpisodesAction(payload: {
             }
         }
 
-        const sonarrAppsRes = await getEnabledArrInstancesInternal("sonarr");
+        const autoApprove = resolveMediaRequestAutoApprove({
+            isAdmin,
+            isTrial,
+            isKids,
+            mediaType: "tv",
+            contentRating: payload.contentRating,
+            user,
+            settings
+        });
+
+        const lockKey = `tv_ep:${payload.tmdbId}:${Boolean(payload.is4k)}:${isKids}:${user.id}`;
+        if (inFlightMediaRequests.has(lockKey)) {
+            return { success: false, error: "This request is already being submitted. Please wait a moment." };
+        }
+        inFlightMediaRequests.add(lockKey);
+
+        try {
+            const requestedSeasonNumbers = Array.from(new Set(payload.episodes.map(e => e.seasonNumber)));
+
+            if (!autoApprove) {
+                const existingPending = await prisma.mediaRequest.findFirst({
+                    where: {
+                        tmdbId: payload.tmdbId,
+                        mediaType: "tv",
+                        is4k: Boolean(payload.is4k),
+                        isKids,
+                        status: "PENDING"
+                    }
+                });
+
+                let pendingReq;
+                if (existingPending) {
+                    let combinedSeasons: number[] = [];
+                    try {
+                        if (existingPending.seasons && existingPending.seasons !== "all") {
+                            combinedSeasons = JSON.parse(existingPending.seasons);
+                        }
+                    } catch {}
+                    for (const sNum of requestedSeasonNumbers) {
+                        if (!combinedSeasons.includes(sNum)) combinedSeasons.push(sNum);
+                    }
+                    pendingReq = await prisma.mediaRequest.update({
+                        where: { id: existingPending.id },
+                        data: { seasons: JSON.stringify(combinedSeasons) }
+                    });
+                } else {
+                    pendingReq = await prisma.mediaRequest.create({
+                        data: {
+                            mediaType: "tv",
+                            tmdbId: payload.tmdbId,
+                            tvdbId: payload.tvdbId,
+                            imdbId: payload.imdbId,
+                            title: payload.title,
+                            releaseYear: payload.releaseYear,
+                            posterPath: payload.posterPath,
+                            backdropPath: payload.backdropPath,
+                            overview: payload.overview,
+                            status: "PENDING",
+                            is4k: Boolean(payload.is4k),
+                            isKids,
+                            contentRating: payload.contentRating,
+                            requestedByUserId: user.id,
+                            requestedByUsername: user.username,
+                            seasons: JSON.stringify(requestedSeasonNumbers)
+                        }
+                    });
+                }
+
+                clearUserCache(`user_quota:${user.id}`);
+                notifyMediaRequestEvent("PENDING", pendingReq.id).catch(() => {});
+                logger.addLog("INFO", "SEERR", `User ${user.username} (${isTrial ? "Trial" : "Full"}) staged ${payload.episodes.length} episode(s) for "${payload.title}" awaiting admin approval.`);
+
+                return {
+                    success: true,
+                    pendingApproval: true,
+                    message: "Episode request submitted for administrator approval."
+                };
+            }
+
+            const sonarrAppsRes = await getEnabledArrInstancesInternal("sonarr");
         const sonarrApps = sonarrAppsRes.success && sonarrAppsRes.data ? sonarrAppsRes.data : [];
 
         if (sonarrApps.length === 0) {
@@ -679,10 +805,9 @@ export async function requestTvEpisodesAction(payload: {
             );
         }
 
-        let servarrId: number;
-        const requestedSeasonNumbers = Array.from(new Set(payload.episodes.map(e => e.seasonNumber)));
+            let servarrId: number;
 
-        if (existingSeries) {
+            if (existingSeries) {
             servarrId = existingSeries.id;
             // Ensure series and seasons are monitored
             existingSeries.monitored = true;
@@ -753,77 +878,83 @@ export async function requestTvEpisodesAction(payload: {
             servarrId = dispatchRes.servarrId || 0;
         }
 
-        // Upsert / Record MediaRequest in SQLite
-        const existingReq = await prisma.mediaRequest.findFirst({
-            where: {
-                tmdbId: payload.tmdbId,
-                mediaType: "tv",
-                is4k: Boolean(payload.is4k)
-            }
-        });
-
-        if (existingReq) {
-            let combinedSeasons: number[] = [];
-            try {
-                if (existingReq.seasons && existingReq.seasons !== "all") {
-                    combinedSeasons = JSON.parse(existingReq.seasons);
-                }
-            } catch {}
-            for (const sNum of requestedSeasonNumbers) {
-                if (!combinedSeasons.includes(sNum)) combinedSeasons.push(sNum);
-            }
-
-            await prisma.mediaRequest.update({
-                where: { id: existingReq.id },
-                data: {
-                    status: "PROCESSING",
-                    servarrAppId: targetApp.id,
-                    servarrId,
-                    seasons: JSON.stringify(combinedSeasons)
-                }
-            });
-        } else {
-            await prisma.mediaRequest.create({
-                data: {
-                    mediaType: "tv",
+            // Upsert / Record MediaRequest in SQLite
+            const existingReq = await prisma.mediaRequest.findFirst({
+                where: {
                     tmdbId: payload.tmdbId,
-                    tvdbId: payload.tvdbId,
-                    imdbId: payload.imdbId,
-                    title: payload.title,
-                    releaseYear: payload.releaseYear,
-                    posterPath: payload.posterPath,
-                    backdropPath: payload.backdropPath,
-                    overview: payload.overview,
-                    status: "PROCESSING",
+                    mediaType: "tv",
                     is4k: Boolean(payload.is4k),
-                    isKids: Boolean(payload.isKids),
-                    contentRating: payload.contentRating,
-                    requestedByUserId: user.id,
-                    requestedByUsername: user.username,
-                    seasons: JSON.stringify(requestedSeasonNumbers),
-                    servarrAppId: targetApp.id,
-                    servarrId
+                    isKids
                 }
             });
+
+            if (existingReq) {
+                let combinedSeasons: number[] = [];
+                try {
+                    if (existingReq.seasons && existingReq.seasons !== "all") {
+                        combinedSeasons = JSON.parse(existingReq.seasons);
+                    }
+                } catch {}
+                for (const sNum of requestedSeasonNumbers) {
+                    if (!combinedSeasons.includes(sNum)) combinedSeasons.push(sNum);
+                }
+
+                await prisma.mediaRequest.update({
+                    where: { id: existingReq.id },
+                    data: {
+                        status: "PROCESSING",
+                        servarrAppId: targetApp.id,
+                        servarrId,
+                        seasons: JSON.stringify(combinedSeasons)
+                    }
+                });
+            } else {
+                await prisma.mediaRequest.create({
+                    data: {
+                        mediaType: "tv",
+                        tmdbId: payload.tmdbId,
+                        tvdbId: payload.tvdbId,
+                        imdbId: payload.imdbId,
+                        title: payload.title,
+                        releaseYear: payload.releaseYear,
+                        posterPath: payload.posterPath,
+                        backdropPath: payload.backdropPath,
+                        overview: payload.overview,
+                        status: "PROCESSING",
+                        is4k: Boolean(payload.is4k),
+                        isKids,
+                        contentRating: payload.contentRating,
+                        requestedByUserId: user.id,
+                        requestedByUsername: user.username,
+                        seasons: JSON.stringify(requestedSeasonNumbers),
+                        servarrAppId: targetApp.id,
+                        servarrId
+                    }
+                });
+            }
+
+            clearUserCache(`user_quota:${user.id}`);
+
+            // Fetch refreshed monitoring details
+            const updatedMonitoring = await getArrMediaMonitoringDetails(
+                payload.tmdbId,
+                "tv",
+                payload.tvdbId,
+                payload.imdbId,
+                payload.title,
+                isKids
+            );
+
+            logger.addLog("INFO", "SEERR", `User ${user.username} requested ${payload.episodes.length} episodes for "${payload.title}" on Sonarr (${targetApp.name})`);
+
+            return {
+                success: true,
+                message: `Successfully requested ${payload.episodes.length} episode(s) in Sonarr (${targetApp.name})!`,
+                arrMonitoring: updatedMonitoring
+            };
+        } finally {
+            inFlightMediaRequests.delete(lockKey);
         }
-
-        // Fetch refreshed monitoring details
-        const updatedMonitoring = await getArrMediaMonitoringDetails(
-            payload.tmdbId,
-            "tv",
-            payload.tvdbId,
-            payload.imdbId,
-            payload.title,
-            Boolean(payload.isKids)
-        );
-
-        logger.addLog("INFO", "SEERR", `User ${user.username} requested ${payload.episodes.length} episodes for "${payload.title}" on Sonarr (${targetApp.name})`);
-
-        return {
-            success: true,
-            message: `Successfully requested ${payload.episodes.length} episode(s) in Sonarr (${targetApp.name})!`,
-            arrMonitoring: updatedMonitoring
-        };
     } catch (e: any) {
         return { success: false, error: e.message };
     }
@@ -834,6 +965,7 @@ export async function requestTvEpisodesAction(payload: {
  */
 export async function getTvSeasonEpisodesAction(tvId: number, seasonNumber: number) {
     try {
+        await verifyAuth();
         const cacheKey = `tv_season:${tvId}:${seasonNumber}`;
         const episodes = await getOrFetchMediaCache<TmdbEpisodeInfo[]>(
             cacheKey,
@@ -1089,7 +1221,7 @@ export async function submitMediaRequestAction(payload: {
         }
 
         if (payload.isKids) {
-            if (isAdultOrMatureRating(payload.contentRating) || !isKidsSafeRating(payload.contentRating)) {
+            if (isAdultOrMatureRating(payload.contentRating)) {
                 return {
                     success: false,
                     error: `This content has a mature rating (${payload.contentRating || "18+"}) and cannot be requested for the Kids library.`
@@ -1097,101 +1229,99 @@ export async function submitMediaRequestAction(payload: {
             }
         }
 
-        const existing = await prisma.mediaRequest.findFirst({
-            where: {
-                tmdbId: payload.tmdbId,
-                mediaType: payload.mediaType,
-                is4k: Boolean(payload.is4k)
-            }
-        });
-
-        if (existing && existing.status !== "DECLINED" && existing.status !== "FAILED") {
-            // Already active request
+        const isKids = Boolean(payload.isKids);
+        const lockKey = `${payload.mediaType}:${payload.tmdbId}:${Boolean(payload.is4k)}:${isKids}`;
+        if (inFlightMediaRequests.has(lockKey)) {
             return {
-                success: true,
-                message: `This ${payload.mediaType === "movie" ? "movie" : "TV series"} has already been requested by ${existing.requestedByUsername}.`,
-                request: existing
+                success: false,
+                error: "This request is already being submitted. Please wait a moment."
             };
         }
+        inFlightMediaRequests.add(lockKey);
 
-        // Determine approval status based on Section, Rating, and Account Tier
-        let autoApprove = false;
+        try {
+            const existing = await prisma.mediaRequest.findFirst({
+                where: {
+                    tmdbId: payload.tmdbId,
+                    mediaType: payload.mediaType,
+                    is4k: Boolean(payload.is4k),
+                    isKids
+                }
+            });
 
-        if (isAdmin) {
-            autoApprove = true;
-        } else if (payload.isKids) {
-            const isSafeRating = isKidsSafeRating(payload.contentRating);
-            if (isSafeRating) {
-                // PG, G, TV-Y, TV-Y7, TV-G, TV-PG auto-approved if setting enabled
-                autoApprove = settings?.seerrKidsAutoApprovePg ?? true;
-            } else {
-                // PG-13, Unrated, NR require approval
-                autoApprove = !(settings?.seerrKidsRequireApprovalPg13 ?? true);
+            if (existing && existing.status !== "DECLINED" && existing.status !== "FAILED") {
+                // Already active request
+                return {
+                    success: true,
+                    message: `This ${payload.mediaType === "movie" ? "movie" : "TV series"} has already been requested by ${existing.requestedByUsername}.`,
+                    request: existing
+                };
             }
-        } else if (isTrial) {
-            // Trial accounts always require approval unless explicit trial auto-approve setting enabled
-            autoApprove = settings?.seerrTrialAutoApprove ?? false;
-        } else {
-            // Full accounts: auto-approved by default in Main Arrs
-            autoApprove = settings?.seerrFullAutoApprove ?? (settings?.seerrAutoApproveAll ?? true);
-            if (payload.mediaType === "movie" && user.autoApproveMovies !== undefined) {
-                autoApprove = user.autoApproveMovies;
-            }
-            if (payload.mediaType === "tv" && user.autoApproveTv !== undefined) {
-                autoApprove = user.autoApproveTv;
-            }
-        }
 
-        const initialStatus = autoApprove ? "APPROVED" : "PENDING";
-
-        // Create request in database
-        const seasonsJson = payload.seasons 
-            ? (payload.seasons === "all" ? "all" : JSON.stringify(payload.seasons)) 
-            : undefined;
-
-        const newRequest = await prisma.mediaRequest.create({
-            data: {
+            // Determine approval status based on Section, Rating, and Account Tier
+            const autoApprove = resolveMediaRequestAutoApprove({
+                isAdmin,
+                isTrial,
+                isKids,
                 mediaType: payload.mediaType,
-                tmdbId: payload.tmdbId,
-                tvdbId: payload.tvdbId,
-                imdbId: payload.imdbId,
-                title: payload.title,
-                releaseYear: payload.releaseYear,
-                posterPath: payload.posterPath,
-                backdropPath: payload.backdropPath,
-                overview: payload.overview,
-                status: initialStatus,
-                is4k: Boolean(payload.is4k),
-                isKids: Boolean(payload.isKids),
                 contentRating: payload.contentRating,
-                requestedByUserId: user.id,
-                requestedByUsername: user.username,
-                seasons: seasonsJson,
-                servarrAppId: payload.servarrAppId,
-                qualityProfileId: payload.qualityProfileId,
-                rootFolderPath: payload.rootFolderPath
-            }
-        });
+                user,
+                settings
+            });
 
-        clearUserCache(`user_quota:${user.id}`);
-        logger.addLog("INFO", "SEERR", `User ${user.username} (${isTrial ? "Trial" : "Full"}) submitted request for "${payload.title}" (${payload.mediaType.toUpperCase()}${payload.isKids ? " - Kids" : ""}) - Status: ${initialStatus}`);
+            const initialStatus = autoApprove ? "APPROVED" : "PENDING";
 
-        // If auto-approved, trigger immediate Servarr dispatch and notification
-        if (autoApprove) {
-            const dispatchRes = await dispatchMediaRequest(newRequest.id);
-            if (!dispatchRes.success) {
-                logger.addLog("WARN", "SEERR", `Auto-dispatch for request "${payload.title}" encountered an issue: ${dispatchRes.error}`);
+            // Create request in database
+            const seasonsJson = payload.seasons 
+                ? (payload.seasons === "all" ? "all" : JSON.stringify(payload.seasons)) 
+                : undefined;
+
+            const newRequest = await prisma.mediaRequest.create({
+                data: {
+                    mediaType: payload.mediaType,
+                    tmdbId: payload.tmdbId,
+                    tvdbId: payload.tvdbId,
+                    imdbId: payload.imdbId,
+                    title: payload.title,
+                    releaseYear: payload.releaseYear,
+                    posterPath: payload.posterPath,
+                    backdropPath: payload.backdropPath,
+                    overview: payload.overview,
+                    status: initialStatus,
+                    is4k: Boolean(payload.is4k),
+                    isKids,
+                    contentRating: payload.contentRating,
+                    requestedByUserId: user.id,
+                    requestedByUsername: user.username,
+                    seasons: seasonsJson,
+                    servarrAppId: payload.servarrAppId,
+                    qualityProfileId: payload.qualityProfileId,
+                    rootFolderPath: payload.rootFolderPath
+                }
+            });
+
+            clearUserCache(`user_quota:${user.id}`);
+            logger.addLog("INFO", "SEERR", `User ${user.username} (${isTrial ? "Trial" : "Full"}) submitted request for "${payload.title}" (${payload.mediaType.toUpperCase()}${isKids ? " - Kids" : ""}) - Status: ${initialStatus}`);
+
+            // If auto-approved, trigger immediate Servarr dispatch and notification
+            if (autoApprove) {
+                const dispatchRes = await dispatchMediaRequest(newRequest.id);
+                if (!dispatchRes.success) {
+                    logger.addLog("WARN", "SEERR", `Auto-dispatch for request "${payload.title}" encountered an issue: ${dispatchRes.error}`);
+                }
+                notifyMediaRequestEvent("AUTO_APPROVED", newRequest.id).catch(() => {});
+            } else {
+                notifyMediaRequestEvent("PENDING", newRequest.id).catch(() => {});
             }
-            notifyMediaRequestEvent("AUTO_APPROVED", newRequest.id).catch(() => {});
-        } else {
-            notifyMediaRequestEvent("PENDING", newRequest.id).catch(() => {});
+
+            return {
+                success: true,
+                message: autoApprove ? "Request approved and sent to downloader!" : "Request submitted for administrator approval.",
+                request: newRequest
+            };
+        } finally {
+            inFlightMediaRequests.delete(lockKey);
         }
-
-        return {
-            success: true,
-            message: autoApprove ? "Request approved and sent to downloader!" : "Request submitted for administrator approval.",
-            request: newRequest
-        };
     } catch (e: any) {
         return { success: false, error: e.message };
     }

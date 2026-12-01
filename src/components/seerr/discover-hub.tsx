@@ -1168,6 +1168,7 @@ export function DiscoverHub({ isAdmin, initialTab = "discover", initialSection =
             {/* Author Detail Modal */}
             <AuthorDetailModal
                 authorName={selectedAuthor}
+                isAdmin={isAdmin}
                 open={Boolean(selectedAuthor)}
                 onOpenChange={(val) => { if (!val) setSelectedAuthor(null); }}
                 onSelectBook={(b) => setSelectedBook(b)}
@@ -1178,6 +1179,7 @@ export function DiscoverHub({ isAdmin, initialTab = "discover", initialSection =
             <SeriesDetailModal
                 seriesTitle={selectedSeries?.title || null}
                 authorName={selectedSeries?.author}
+                isAdmin={isAdmin}
                 open={Boolean(selectedSeries)}
                 onOpenChange={(val) => { if (!val) setSelectedSeries(null); }}
                 onSelectVolume={(b) => setSelectedBook(b)}

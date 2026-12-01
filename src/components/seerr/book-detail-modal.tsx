@@ -80,6 +80,8 @@ export function BookDetailModal({
     const [similarBooks, setSimilarBooks] = useState<BookDiscoveryItem[]>([]);
     const [loadingSimilar, setLoadingSimilar] = useState(false);
     const similarCarouselRef = useRef<HTMLDivElement>(null);
+    const requestingRef = useRef(false);
+    const loadSeqRef = useRef(0);
 
     const scrollSimilar = (direction: "left" | "right") => {
         if (similarCarouselRef.current) {
@@ -90,21 +92,24 @@ export function BookDetailModal({
 
     useEffect(() => {
         if (open && item) {
+            const seq = ++loadSeqRef.current;
             setActiveBook(item);
             setHistory([]);
+            setSimilarBooks([]);
             setRequestMessage(null);
             setRequestError(null);
-            loadLibraries(item.mediaType);
-            loadSimilar(item);
+            loadLibraries(item.mediaType, seq);
+            loadSimilar(item, seq);
             getKindleSenderUpdateNoticeStatusAction().then(res => {
-                if (res) setKindleNoticeData(res);
+                if (seq === loadSeqRef.current && res) setKindleNoticeData(res);
             }).catch(() => {});
         }
     }, [open, item]);
 
-    const loadLibraries = async (mediaType: "ebook" | "audiobook") => {
+    const loadLibraries = async (mediaType: "ebook" | "audiobook", seq = loadSeqRef.current) => {
         try {
             const res = await getAccessibleBookLibrariesAction(mediaType);
+            if (seq !== loadSeqRef.current) return;
             if (res.success && res.libraries) {
                 setLibraries(res.libraries);
                 if (res.libraries.length > 0) {
@@ -114,7 +119,7 @@ export function BookDetailModal({
         } catch (e) {}
     };
 
-    const loadSimilar = async (book: BookDiscoveryItem) => {
+    const loadSimilar = async (book: BookDiscoveryItem, seq = loadSeqRef.current) => {
         if (!book) return;
         setLoadingSimilar(true);
         try {
@@ -124,37 +129,42 @@ export function BookDetailModal({
                 series: book.series,
                 mediaType: book.mediaType
             });
+            if (seq !== loadSeqRef.current) return;
             if (res.success && res.items) {
                 setSimilarBooks(res.items);
             } else {
                 setSimilarBooks([]);
             }
         } catch (e) {
-            setSimilarBooks([]);
+            if (seq === loadSeqRef.current) setSimilarBooks([]);
         } finally {
-            setLoadingSimilar(false);
+            if (seq === loadSeqRef.current) setLoadingSimilar(false);
         }
     };
 
     const handleSelectSimilarBook = (sim: BookDiscoveryItem) => {
         if (!activeBook) return;
+        const seq = ++loadSeqRef.current;
         setHistory(prev => [...prev, activeBook]);
         setActiveBook(sim);
+        setSimilarBooks([]);
         setRequestMessage(null);
         setRequestError(null);
-        loadLibraries(sim.mediaType);
-        loadSimilar(sim);
+        loadLibraries(sim.mediaType, seq);
+        loadSimilar(sim, seq);
     };
 
     const handleGoBack = () => {
         if (history.length === 0) return;
+        const seq = ++loadSeqRef.current;
         const prev = history[history.length - 1];
         setHistory(h => h.slice(0, -1));
         setActiveBook(prev);
+        setSimilarBooks([]);
         setRequestMessage(null);
         setRequestError(null);
-        loadLibraries(prev.mediaType);
-        loadSimilar(prev);
+        loadLibraries(prev.mediaType, seq);
+        loadSimilar(prev, seq);
     };
 
     const handleKindleNoticeAcknowledged = () => {
@@ -174,29 +184,37 @@ export function BookDetailModal({
     };
 
     const handleRequest = async () => {
-        if (!activeBook) return;
-        if (activeBook.mediaType !== "audiobook" && sendToKindle) {
-            let notice = kindleNoticeData;
-            if (!notice) {
-                try {
-                    notice = await getKindleSenderUpdateNoticeStatusAction();
-                    if (notice) setKindleNoticeData(notice);
-                } catch {}
+        if (requestingRef.current || !activeBook) return;
+        requestingRef.current = true;
+        try {
+            if (activeBook.mediaType !== "audiobook" && sendToKindle) {
+                let notice = kindleNoticeData;
+                if (!notice) {
+                    try {
+                        notice = await getKindleSenderUpdateNoticeStatusAction();
+                        if (notice) setKindleNoticeData(notice);
+                    } catch {}
+                }
+                if (notice && !notice.hasKindleEmail) {
+                    requestingRef.current = false;
+                    setKindleSetupOpen(true);
+                    return;
+                }
+                if (notice?.needsNotice) {
+                    requestingRef.current = false;
+                    setKindleNoticeOpen(true);
+                    return;
+                }
             }
-            if (notice && !notice.hasKindleEmail) {
-                setKindleSetupOpen(true);
-                return;
-            }
-            if (notice?.needsNotice) {
-                setKindleNoticeOpen(true);
-                return;
-            }
+            await executeSubmitRequest(true);
+        } finally {
+            requestingRef.current = false;
         }
-        await executeSubmitRequest();
     };
 
-    const executeSubmitRequest = async () => {
-        if (!activeBook) return;
+    const executeSubmitRequest = async (holdLock = false) => {
+        if ((!holdLock && requestingRef.current) || !activeBook) return;
+        if (!holdLock) requestingRef.current = true;
         setRequesting(true);
         setRequestError(null);
         setRequestMessage(null);
@@ -232,6 +250,7 @@ export function BookDetailModal({
         } catch (e: any) {
             setRequestError(e.message || "An unexpected error occurred.");
         } finally {
+            if (!holdLock) requestingRef.current = false;
             setRequesting(false);
         }
     };
@@ -257,6 +276,7 @@ export function BookDetailModal({
                             <div className="flex items-center gap-2">
                                 {history.length > 0 && (
                                     <Button
+                                        type="button"
                                         size="sm"
                                         variant="outline"
                                         onClick={handleGoBack}
@@ -315,6 +335,7 @@ export function BookDetailModal({
                             <div className="flex items-center justify-center sm:justify-start gap-1.5 text-sm text-muted-foreground">
                                 <span>by</span>
                                 <button
+                                    type="button"
                                     onClick={() => {
                                         if (onSelectAuthor && activeBook.author) {
                                             onOpenChange(false);
@@ -332,6 +353,7 @@ export function BookDetailModal({
                             {activeBook.series && (
                                 <div className="flex items-center justify-center sm:justify-start gap-2 pt-1">
                                     <button
+                                        type="button"
                                         onClick={() => {
                                             if (onSelectSeries && activeBook.series) {
                                                 onOpenChange(false);
@@ -526,6 +548,7 @@ export function BookDetailModal({
                         </div>
 
                         <Button 
+                            type="button"
                             variant="ghost" 
                             size="sm"
                             onClick={() => onOpenChange(false)}
@@ -554,6 +577,7 @@ export function BookDetailModal({
                             {similarBooks.length > 0 && (
                                 <div className="flex items-center gap-1 shrink-0">
                                     <Button
+                                        type="button"
                                         size="icon"
                                         variant="outline"
                                         className="h-6 w-6 rounded-lg bg-muted/50 dark:bg-white/[0.04] border-border/40 text-muted-foreground hover:text-foreground"
@@ -563,6 +587,7 @@ export function BookDetailModal({
                                         <ChevronLeft className="h-3.5 w-3.5" />
                                     </Button>
                                     <Button
+                                        type="button"
                                         size="icon"
                                         variant="outline"
                                         className="h-6 w-6 rounded-lg bg-muted/50 dark:bg-white/[0.04] border-border/40 text-muted-foreground hover:text-foreground"

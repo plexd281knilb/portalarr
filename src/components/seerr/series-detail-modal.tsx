@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { BookSeriesDetail, SeriesVolumeItem, BookDiscoveryItem } from "@/lib/books/book-types";
 import { 
     getBookSeriesDetailsAction, 
@@ -37,6 +37,7 @@ import {
 interface SeriesDetailModalProps {
     seriesTitle: string | null;
     authorName?: string;
+    isAdmin?: boolean;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onSelectVolume?: (item: BookDiscoveryItem) => void;
@@ -46,6 +47,7 @@ interface SeriesDetailModalProps {
 export function SeriesDetailModal({
     seriesTitle,
     authorName,
+    isAdmin = false,
     open,
     onOpenChange,
     onSelectVolume,
@@ -55,6 +57,7 @@ export function SeriesDetailModal({
     const [loading, setLoading] = useState(false);
     const [monitored, setMonitored] = useState(false);
     const [requestingAll, setRequestingAll] = useState(false);
+    const [confirmBatchRequest, setConfirmBatchRequest] = useState(false);
     const [batchMessage, setBatchMessage] = useState<string | null>(null);
     const [batchError, setBatchError] = useState<string | null>(null);
     const [kindleNoticeOpen, setKindleNoticeOpen] = useState<boolean>(false);
@@ -64,25 +67,35 @@ export function SeriesDetailModal({
         needsNotice: boolean;
         senderEmail: string;
     } | null>(null);
+    const requestingAllRef = useRef(false);
+    const loadSeqRef = useRef(0);
 
     useEffect(() => {
         if (open && seriesTitle) {
+            setSeries(null);
+            setConfirmBatchRequest(false);
             setBatchMessage(null);
             setBatchError(null);
             loadSeries(seriesTitle, authorName);
+        } else {
+            loadSeqRef.current++;
+            setSeries(null);
+            setConfirmBatchRequest(false);
         }
     }, [open, seriesTitle, authorName]);
 
     const loadSeries = async (title: string, author?: string) => {
+        const reqSeq = ++loadSeqRef.current;
         setLoading(true);
         try {
             const res = await getBookSeriesDetailsAction(title, author);
+            if (reqSeq !== loadSeqRef.current) return;
             if (res.success && res.series) {
                 setSeries(res.series);
                 setMonitored(Boolean(res.series.monitored));
             }
         } catch (e) {} finally {
-            setLoading(false);
+            if (reqSeq === loadSeqRef.current) setLoading(false);
         }
     };
 
@@ -120,21 +133,29 @@ export function SeriesDetailModal({
     };
 
     const handleRequestAllMissing = async () => {
-        if (!seriesTitle || !authorName) return;
+        if (requestingAllRef.current || !seriesTitle || !authorName) return;
+        requestingAllRef.current = true;
         try {
-            const notice = await getKindleSenderUpdateNoticeStatusAction();
-            if (notice?.needsNotice) {
-                setKindleNoticeData(notice);
-                setKindleNoticeOpen(true);
-                return;
-            }
-        } catch {}
-        await executeRequestAllMissing();
+            try {
+                const notice = await getKindleSenderUpdateNoticeStatusAction();
+                if (notice?.needsNotice) {
+                    requestingAllRef.current = false;
+                    setKindleNoticeData(notice);
+                    setKindleNoticeOpen(true);
+                    return;
+                }
+            } catch {}
+            await executeRequestAllMissing(true);
+        } finally {
+            requestingAllRef.current = false;
+        }
     };
 
-    const executeRequestAllMissing = async () => {
-        if (!seriesTitle || !authorName) return;
+    const executeRequestAllMissing = async (holdLock = false) => {
+        if ((!holdLock && requestingAllRef.current) || !seriesTitle || !authorName) return;
+        if (!holdLock) requestingAllRef.current = true;
         setRequestingAll(true);
+        setConfirmBatchRequest(false);
         setBatchMessage(null);
         setBatchError(null);
 
@@ -149,6 +170,7 @@ export function SeriesDetailModal({
         } catch (e: any) {
             setBatchError(e.message || "An error occurred.");
         } finally {
+            if (!holdLock) requestingAllRef.current = false;
             setRequestingAll(false);
         }
     };
@@ -162,7 +184,10 @@ export function SeriesDetailModal({
     return (
         <>
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-4xl lg:max-w-5xl max-h-[90vh] sm:max-h-[92vh] bg-popover dark:bg-[#0c0c12] border border-border/60 shadow-2xl p-0 overflow-y-auto overflow-x-hidden sm:rounded-xl flex flex-col min-w-0 scrollbar-thin text-foreground">
+            <DialogContent
+                onOpenAutoFocus={(e) => e.preventDefault()}
+                className="w-[calc(100vw-2rem)] sm:max-w-4xl lg:max-w-5xl max-h-[90vh] sm:max-h-[92vh] bg-popover dark:bg-[#0c0c12] border border-border/60 shadow-2xl p-0 overflow-y-auto overflow-x-hidden sm:rounded-xl flex flex-col min-w-0 scrollbar-thin text-foreground"
+            >
                 {/* Header Banner */}
                 <div className="relative h-28 sm:h-36 w-full bg-gradient-to-r from-muted/60 dark:from-slate-900/90 via-background/95 to-background flex items-end p-4 sm:p-6 overflow-hidden border-b border-border/40 shrink-0">
                     <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-sky-500/15 via-transparent to-transparent" />
@@ -212,37 +237,65 @@ export function SeriesDetailModal({
                             </div>
                         </div>
 
-                        {/* Top Controls: 1-Click Grab Missing + Monitor Toggle */}
+                        {/* Top Controls: Confirmed Batch Grab Missing + Admin-Only Monitor Toggle */}
                         <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2.5">
-                            {missingCount > 0 && (
-                                <Button
-                                    size="sm"
-                                    onClick={handleRequestAllMissing}
-                                    disabled={requestingAll || Boolean(batchMessage)}
-                                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs h-9 gap-1.5 shadow-md"
-                                >
-                                    {requestingAll ? (
-                                        <>
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                            <span>Requesting...</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Sparkles className="h-3.5 w-3.5" />
-                                            <span>Grab {missingCount} Missing Books</span>
-                                        </>
-                                    )}
-                                </Button>
+                            {missingCount > 0 && !batchMessage && (
+                                confirmBatchRequest ? (
+                                    <div className="flex items-center gap-1.5">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={handleRequestAllMissing}
+                                            disabled={loading || requestingAll}
+                                            className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs h-9 gap-1.5 shadow-md"
+                                        >
+                                            {requestingAll ? (
+                                                <>
+                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                    <span>Requesting...</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                                    <span>Confirm Grab {missingCount} Books</span>
+                                                </>
+                                            )}
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={requestingAll}
+                                            onClick={() => setConfirmBatchRequest(false)}
+                                            className="text-xs h-9"
+                                        >
+                                            Cancel
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => setConfirmBatchRequest(true)}
+                                        disabled={loading || requestingAll}
+                                        className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs h-9 gap-1.5 shadow-md"
+                                    >
+                                        <Sparkles className="h-3.5 w-3.5" />
+                                        <span>Grab {missingCount} Missing Books</span>
+                                    </Button>
+                                )
                             )}
 
-                            <div className="flex items-center gap-2 p-2 rounded-xl bg-background/60 border border-border/50 text-xs shadow-sm">
-                                <Radio className={`h-3.5 w-3.5 ${monitored ? "text-emerald-700 dark:text-emerald-400 animate-pulse" : "text-muted-foreground"}`} />
-                                <span className="font-medium text-foreground">Monitor Series</span>
-                                <Switch
-                                    checked={monitored}
-                                    onCheckedChange={handleToggleMonitor}
-                                />
-                            </div>
+                            {isAdmin && (
+                                <div className="flex items-center gap-2 p-2 rounded-xl bg-background/60 border border-border/50 text-xs shadow-sm">
+                                    <Radio className={`h-3.5 w-3.5 ${monitored ? "text-emerald-700 dark:text-emerald-400 animate-pulse" : "text-muted-foreground"}`} />
+                                    <span className="font-medium text-foreground">Monitor Series</span>
+                                    <Switch
+                                        checked={monitored}
+                                        onCheckedChange={handleToggleMonitor}
+                                    />
+                                </div>
+                            )}
                         </div>
                     </div>
 
