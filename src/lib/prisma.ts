@@ -2625,45 +2625,64 @@ if (!globalForScheduler.schedulerInitialized && !process.env.__PORTALARR_SCHEDUL
         }
       }
 
-      // 1b. Subscription Expiration & Renewal Warnings (Evaluated hourly with milestone deduplication; blocked on dev/beta)
+      // 1b. Subscription Expiration & Renewal Warnings (Evaluated at 6:00 PM CST with milestone deduplication; blocked on dev/beta)
       if (!(global as any).__PORTALARR_RENEWAL_REMINDERS_RUNNING) {
-        const lastReminderCheck = (global as any).__PORTALARR_LAST_RENEWAL_REMINDER_TIME || 0;
-        if (now.getTime() - lastReminderCheck >= 60 * 60 * 1000) {
-          (global as any).__PORTALARR_LAST_RENEWAL_REMINDER_TIME = now.getTime();
-          (global as any).__PORTALARR_RENEWAL_REMINDERS_RUNNING = true;
-          (async () => {
-            try {
-              const { getNonProdAutomaticEmailBlockReason } = await import("./version");
-              if (getNonProdAutomaticEmailBlockReason()) return;
-              const { sendSubscriptionRenewalRemindersInternal } = await import("../app/payment-actions");
-              await sendSubscriptionRenewalRemindersInternal();
-            } catch (remErr: any) {
-              console.warn("[BACKGROUND-SCHEDULER] Renewal reminders runner error:", remErr.message || remErr);
-            } finally {
-              (global as any).__PORTALARR_RENEWAL_REMINDERS_RUNNING = false;
-            }
-          })();
+        const {
+          isDailyReminderSendWindowOpen,
+          getCentralTimeParts,
+          createCentralTimeDate,
+          AUTOMATED_REMINDER_SEND_HOUR_CENTRAL
+        } = await import("./subscription-reminders");
+        if (isDailyReminderSendWindowOpen(now)) {
+          const nowCentral = getCentralTimeParts(now);
+          const todayWindowStartMs = createCentralTimeDate(
+            nowCentral.year,
+            nowCentral.month - 1,
+            nowCentral.day,
+            AUTOMATED_REMINDER_SEND_HOUR_CENTRAL,
+            0
+          ).getTime();
+          const lastReminderCheck = (global as any).__PORTALARR_LAST_RENEWAL_REMINDER_TIME || 0;
+          if (lastReminderCheck < todayWindowStartMs || now.getTime() - lastReminderCheck >= 60 * 60 * 1000) {
+            (global as any).__PORTALARR_LAST_RENEWAL_REMINDER_TIME = now.getTime();
+            (global as any).__PORTALARR_RENEWAL_REMINDERS_RUNNING = true;
+            (async () => {
+              try {
+                const { getNonProdAutomaticEmailBlockReason } = await import("./version");
+                if (getNonProdAutomaticEmailBlockReason()) return;
+                const { sendSubscriptionRenewalRemindersInternal } = await import("../app/payment-actions");
+                await sendSubscriptionRenewalRemindersInternal({ now });
+              } catch (remErr: any) {
+                console.warn("[BACKGROUND-SCHEDULER] Renewal reminders runner error:", remErr.message || remErr);
+              } finally {
+                (global as any).__PORTALARR_RENEWAL_REMINDERS_RUNNING = false;
+              }
+            })();
+          }
         }
       }
 
-      // 1c. Annual Thanksgiving Recap Broadcast (Saturday before Thanksgiving, once per year; blocked on dev/beta)
+      // 1c. Annual Thanksgiving Recap Broadcast (Saturday before Thanksgiving at 6:00 PM CST, once per year; blocked on dev/beta)
       if (!(global as any).__PORTALARR_ANNUAL_RECAP_RUNNING) {
-        const lastAnnualCheck = (global as any).__PORTALARR_LAST_ANNUAL_RECAP_CHECK || 0;
-        if (now.getTime() - lastAnnualCheck >= 60 * 60 * 1000) {
-          (global as any).__PORTALARR_LAST_ANNUAL_RECAP_CHECK = now.getTime();
-          (global as any).__PORTALARR_ANNUAL_RECAP_RUNNING = true;
-          (async () => {
-            try {
-              const { getNonProdAutomaticEmailBlockReason } = await import("./version");
-              if (getNonProdAutomaticEmailBlockReason()) return;
-              const { sendAnnualThanksgivingRecapInternal } = await import("./annual-recap");
-              await sendAnnualThanksgivingRecapInternal({ now });
-            } catch (annualErr: any) {
-              console.warn("[BACKGROUND-SCHEDULER] Annual Thanksgiving recap runner error:", annualErr.message || annualErr);
-            } finally {
-              (global as any).__PORTALARR_ANNUAL_RECAP_RUNNING = false;
-            }
-          })();
+        const { isAnnualRecapWindow } = await import("./annual-recap");
+        if (isAnnualRecapWindow(now)) {
+          const lastAnnualCheck = (global as any).__PORTALARR_LAST_ANNUAL_RECAP_CHECK || 0;
+          if (now.getTime() - lastAnnualCheck >= 15 * 60 * 1000) {
+            (global as any).__PORTALARR_LAST_ANNUAL_RECAP_CHECK = now.getTime();
+            (global as any).__PORTALARR_ANNUAL_RECAP_RUNNING = true;
+            (async () => {
+              try {
+                const { getNonProdAutomaticEmailBlockReason } = await import("./version");
+                if (getNonProdAutomaticEmailBlockReason()) return;
+                const { sendAnnualThanksgivingRecapInternal } = await import("./annual-recap");
+                await sendAnnualThanksgivingRecapInternal({ now });
+              } catch (annualErr: any) {
+                console.warn("[BACKGROUND-SCHEDULER] Annual Thanksgiving recap runner error:", annualErr.message || annualErr);
+              } finally {
+                (global as any).__PORTALARR_ANNUAL_RECAP_RUNNING = false;
+              }
+            })();
+          }
         }
       }
 

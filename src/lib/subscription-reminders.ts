@@ -8,6 +8,122 @@
 
 export const DEFAULT_YEARLY_REMINDER_DAYS = [60, 30, 14, 3, 1];
 export const DEFAULT_MONTHLY_REMINDER_DAYS = [7, 3, 1];
+export const AUTOMATED_REMINDER_TIMEZONE = "America/Chicago";
+export const AUTOMATED_REMINDER_SEND_HOUR_CENTRAL = 18;
+
+/**
+ * Extracts calendar and wall-clock components in US Central Time (America/Chicago).
+ */
+export function getCentralTimeParts(date: Date = new Date()): {
+    year: number;
+    month: number;
+    day: number;
+    hour: number;
+    minute: number;
+} {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: AUTOMATED_REMINDER_TIMEZONE,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+    }).formatToParts(date);
+
+    const map: Record<string, number> = {};
+    for (const p of parts) {
+        if (p.type !== "literal") {
+            map[p.type] = parseInt(p.value, 10);
+        }
+    }
+
+    return {
+        year: map.year,
+        month: map.month,
+        day: map.day,
+        hour: (map.hour ?? 0) % 24,
+        minute: map.minute ?? 0
+    };
+}
+
+/**
+ * Converts a US Central wall-clock date/time (year, 0-based monthIndex, day, hour, minute)
+ * into an exact UTC Date regardless of server timezone or DST.
+ */
+export function createCentralTimeDate(
+    year: number,
+    monthIndex: number,
+    day: number,
+    hour: number = AUTOMATED_REMINDER_SEND_HOUR_CENTRAL,
+    minute: number = 0
+): Date {
+    const targetUtcMs = Date.UTC(year, monthIndex, day, hour, minute, 0, 0);
+    let candidate = new Date(targetUtcMs + 6 * 60 * 60 * 1000);
+    for (let i = 0; i < 3; i++) {
+        const parts = getCentralTimeParts(candidate);
+        const actualUtcMs = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, 0, 0);
+        const diffMs = targetUtcMs - actualUtcMs;
+        if (diffMs === 0) break;
+        candidate = new Date(candidate.getTime() + diffMs);
+    }
+    return candidate;
+}
+
+/**
+ * Returns true once the daily 6:00 PM CST (America/Chicago 18:00) reminder window is open.
+ */
+export function isDailyReminderSendWindowOpen(now: Date = new Date()): boolean {
+    return getCentralTimeParts(now).hour >= AUTOMATED_REMINDER_SEND_HOUR_CENTRAL;
+}
+
+/**
+ * Computes the next scheduled 6:00 PM CST automated reminder sweep time and due status.
+ */
+export function getNextDailyReminderRunTime(
+    now: Date = new Date(),
+    lastRunAt?: Date | null
+): { nextRunDate: Date; isDue: boolean; relativeText: string } {
+    const centralNow = getCentralTimeParts(now);
+    const today6pm = createCentralTimeDate(
+        centralNow.year,
+        centralNow.month - 1,
+        centralNow.day,
+        AUTOMATED_REMINDER_SEND_HOUR_CENTRAL,
+        0
+    );
+
+    if (now.getTime() >= today6pm.getTime() && (!lastRunAt || lastRunAt.getTime() < today6pm.getTime())) {
+        return {
+            nextRunDate: today6pm,
+            isDue: true,
+            relativeText: "Due Now (6:00 PM CST window)"
+        };
+    }
+
+    const nextRunDate = now.getTime() < today6pm.getTime()
+        ? today6pm
+        : createCentralTimeDate(
+            centralNow.year,
+            centralNow.month - 1,
+            centralNow.day + 1,
+            AUTOMATED_REMINDER_SEND_HOUR_CENTRAL,
+            0
+        );
+
+    const diffMins = Math.max(1, Math.round((nextRunDate.getTime() - now.getTime()) / (60 * 1000)));
+    const hours = Math.floor(diffMins / 60);
+    const mins = diffMins % 60;
+    const relativeText = hours > 0
+        ? `in ${hours}h ${mins}m (6:00 PM CST)`
+        : `in ${mins}m (6:00 PM CST)`;
+
+    return {
+        nextRunDate,
+        isDue: false,
+        relativeText
+    };
+}
 
 /**
  * Returns the whole-day calendar difference (toDate - fromDate) using local calendar dates
@@ -281,7 +397,7 @@ export function getNextRenewalReminderInfo(params: {
                 daysRemaining: daysLeft,
                 label: `Due Today (Trial expiring in ${daysLeft}d)`,
                 badgeText: `Due Today (${daysLeft}d left)`,
-                details: `Trial reminder due for dispatch today. Trial ends on ${formatDateDisplay(trialExpiry)}.`,
+                details: `Trial reminder due for dispatch today at 6:00 PM CST. Trial ends on ${formatDateDisplay(trialExpiry)}.`,
                 sentMilestones: [],
                 allMilestones: [3]
             };
@@ -383,7 +499,7 @@ export function getNextRenewalReminderInfo(params: {
                 daysRemaining,
                 label: `Paid (Next reminder: ${formatDateDisplay(nextCycleFirstMilestoneDate)})`,
                 badgeText: "Paid / Up to Date",
-                details: `Subscription covered through ${formatDateDisplay(expiryDate)}. Next renewal cycle reminder scheduled for ${formatDateDisplay(nextCycleFirstMilestoneDate)} (${maxMilestone}d notice • ${formatInDaysPhrase(daysUntilNext)}).`,
+                details: `Subscription covered through ${formatDateDisplay(expiryDate)}. Next renewal cycle reminder scheduled for ${formatDateDisplay(nextCycleFirstMilestoneDate)} at 6:00 PM CST (${maxMilestone}d notice • ${formatInDaysPhrase(daysUntilNext)}).`,
                 sentMilestones,
                 allMilestones: milestones
             };
@@ -426,7 +542,7 @@ export function getNextRenewalReminderInfo(params: {
                     daysRemaining,
                     label: `Due Today (${formatMilestoneHumanLabel(m)} notice • ${daysRemaining}d left)`,
                     badgeText: `Due Today (${formatMilestoneHumanLabel(m)})`,
-                    details: `${formatMilestoneHumanLabel(m)} renewal reminder is due today (${daysRemaining} day(s) until renewal on ${formatDateDisplay(expiryDate)}).`,
+                    details: `${formatMilestoneHumanLabel(m)} renewal reminder is due today at 6:00 PM CST (${daysRemaining} day(s) until renewal on ${formatDateDisplay(expiryDate)}).`,
                     sentMilestones,
                     allMilestones: milestones
                 };

@@ -1605,7 +1605,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         id: "annual_thanksgiving_recap",
         name: "Annual Thanksgiving Recap & Renewal Guide",
         description: "Yearly broadcast sent automatically on the Saturday before Thanksgiving with pricing at a glance, due date, payment instructions, library totals, streaming competitor price comparisons, and new features added this year.",
-        triggerEvent: "Sent automatically once per year on the Saturday before Thanksgiving (or manually from Broadcasts / System Schedules) to active non-permanent members with a future renewal due date, staged in the Admin Approval Queue when enabled.",
+        triggerEvent: "Sent automatically once per year on the Saturday before Thanksgiving at 6:00 PM CST (or manually from Broadcasts / System Schedules) to active non-permanent members with a future renewal due date, staged in the Admin Approval Queue when enabled.",
         category: "BROADCAST",
         defaultSubject: "{portalName} {currentYear} Year in Review — Same Price, {nextYear} Renewal & What's New",
         defaultBody: `<h2 class="email-heading" style="margin-top: 0; color: #0f172a;">Happy Thanksgiving Week, {username}!</h2>

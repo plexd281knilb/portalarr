@@ -1347,11 +1347,15 @@ export async function updateUserSubscriptionCadenceAction(userId: string, cadenc
  *
  * Uses cycle-based milestone deduplication to guarantee 100% idempotency (zero duplicate emails).
  */
-export async function sendSubscriptionRenewalRemindersInternal(): Promise<{
+export async function sendSubscriptionRenewalRemindersInternal(options?: {
+    force?: boolean;
+    now?: Date;
+}): Promise<{
     success: boolean;
     scannedUsers: number;
     remindersSent: number;
     blockedByNonProdGuard?: boolean;
+    skippedOutsideWindow?: boolean;
     details: Array<{ username: string; plan: string; milestone: string; daysRemaining: number }>;
 }> {
     if (await isDirectExternalServerActionCall()) {
@@ -1368,7 +1372,8 @@ export async function sendSubscriptionRenewalRemindersInternal(): Promise<{
         return { success: true, scannedUsers: 0, remindersSent: 0, details: [] };
     }
 
-    const now = new Date();
+    const now = options?.now || new Date();
+    const force = Boolean(options?.force);
     const yearlyPrice = settings.yearlyPrice || 180;
     const monthlyPrice = settings.monthlyPrice || 17.50;
     const { getAppUrl } = await import("@/lib/app-url");
@@ -1380,10 +1385,15 @@ export async function sendSubscriptionRenewalRemindersInternal(): Promise<{
         parseReminderDays, 
         getDueReminderMilestone, 
         getSubscriptionDaysRemaining,
+        isDailyReminderSendWindowOpen,
         isUserSubscriptionPaidForCycle,
         DEFAULT_YEARLY_REMINDER_DAYS,
         DEFAULT_MONTHLY_REMINDER_DAYS
     } = await import("@/lib/subscription-reminders");
+
+    if (!force && !isDailyReminderSendWindowOpen(now)) {
+        return { success: true, scannedUsers: 0, remindersSent: 0, skippedOutsideWindow: true, details: [] };
+    }
 
     const yearlyMilestones = parseReminderDays(settings.yearlyRenewalReminderDays, DEFAULT_YEARLY_REMINDER_DAYS);
     const monthlyMilestones = parseReminderDays(settings.monthlyRenewalReminderDays, DEFAULT_MONTHLY_REMINDER_DAYS);
@@ -1642,7 +1652,7 @@ export async function sendSubscriptionRenewalRemindersInternal(): Promise<{
 export async function triggerSubscriptionRenewalCheckAction() {
     try {
         await verifyAdmin();
-        const result = await sendSubscriptionRenewalRemindersInternal();
+        const result = await sendSubscriptionRenewalRemindersInternal({ force: true });
 
         revalidatePath("/settings");
         revalidatePath("/settings/access");

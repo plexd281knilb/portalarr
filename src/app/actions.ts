@@ -2477,7 +2477,13 @@ export async function getAnnualRecapVarsAction() {
         return {
             success: true,
             vars,
-            nextScheduledDate: nextDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
+            nextScheduledDate: `${nextDate.toLocaleDateString("en-US", {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+                timeZone: "America/Chicago"
+            })} at 6:00 PM CST`,
             lastAnnualRecapYear: settings?.lastAnnualRecapYear ?? null
         };
     } catch (e: any) {
