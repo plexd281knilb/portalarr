@@ -2041,8 +2041,7 @@ export async function saveEmailTemplateAction(id: string, subject: string, body:
             "admin_approval",
             "media_request_admin",
             "seerr_request_new_admin",
-            "ticket_error_alert",
-            "library_access_request"
+            "ticket_error_alert"
         ].includes(id);
 
         const recipientTarget = isAdminTemplate ? "Admin" : id.startsWith("ticket_") ? "Admin & Users" : "Users";
@@ -3688,6 +3687,44 @@ export async function notifyAdminUserRoleOrAccessChange(params: {
     }
 }
 
+async function dispatchAccountExpiredEmailInternal(params: {
+    user: { id: string; username: string; email?: string | null };
+    wasTrial: boolean;
+    expRefDate: Date;
+    settings: any;
+}) {
+    if (!params.user.email || !params.settings?.emailNotificationsEnabled || !params.settings?.notifyTrialExpired) {
+        return;
+    }
+    try {
+        const { renderEmailTemplate } = await import("../lib/email-templates");
+        const appUrl = await getAppUrl();
+        const expirationDateFormatted = new Intl.DateTimeFormat("en-US", {
+            month: "long",
+            day: "numeric",
+            year: "numeric"
+        }).format(params.expRefDate);
+        const templateId = params.wasTrial ? "trial_expired" : "subscription_expired";
+        const { subject, html } = await renderEmailTemplate(templateId, {
+            username: params.user.username,
+            email: params.user.email,
+            expirationDate: expirationDateFormatted,
+            renewUrl: `${appUrl}/profile`,
+            appUrl
+        });
+        await sendOrQueueEmail({
+            to: params.user.email,
+            subject,
+            html,
+            templateId,
+            targetUser: params.user.username,
+            userId: params.user.id
+        });
+    } catch (expEmailErr: any) {
+        console.warn("[TRIAL-EXPIRATION] Failed to dispatch expiration email:", expEmailErr?.message || expEmailErr);
+    }
+}
+
 /**
  * Scans the database for any expired trials or subscriptions and automatically revokes Plex access.
  * Note: Admins (role === 'ADMIN') and users with manual Permanent Access (subscriptionEndsAt === null && trialEndsAt === null) are strictly preserved.
@@ -3785,6 +3822,8 @@ export async function expireDueTrialsAndSubscriptionsInternal() {
                                 payload: JSON.stringify({
                                     userId: u.id,
                                     action: "EXPIRE_SUSPEND",
+                                    wasTrial: u.status === "TRIAL",
+                                    expRefDate: (u.trialEndsAt || u.subscriptionEndsAt || now).toISOString(),
                                     reason: `Trial or subscription period ended (Grace period: ${gracePeriodDays} days).`
                                 })
                             }
@@ -3829,36 +3868,13 @@ export async function expireDueTrialsAndSubscriptionsInternal() {
                 }
                 logger.addLog("SUCCESS", "PLEX", `[TRIAL-EXPIRATION] Account for "${u.username}" expired; Plex library access revoked and active sessions terminated.`);
 
-                // Dispatch trial_expired notification to the user if enabled
-                if (u.email && settings?.emailNotificationsEnabled && settings?.notifyTrialExpired) {
-                    try {
-                        const { renderEmailTemplate } = await import("../lib/email-templates");
-                        const appUrl = await getAppUrl();
-                        const expRefDate = u.trialEndsAt || u.subscriptionEndsAt || now;
-                        const expirationDateFormatted = new Intl.DateTimeFormat("en-US", {
-                            month: "long",
-                            day: "numeric",
-                            year: "numeric"
-                        }).format(new Date(expRefDate));
-                        const { subject, html } = await renderEmailTemplate("trial_expired", {
-                            username: u.username,
-                            email: u.email,
-                            expirationDate: expirationDateFormatted,
-                            renewUrl: `${appUrl}/profile`,
-                            appUrl
-                        });
-                        await sendOrQueueEmail({
-                            to: u.email,
-                            subject,
-                            html,
-                            templateId: "trial_expired",
-                            targetUser: u.username,
-                            userId: u.id
-                        });
-                    } catch (expEmailErr: any) {
-                        console.warn("[TRIAL-EXPIRATION] Failed to dispatch trial_expired email:", expEmailErr?.message || expEmailErr);
-                    }
-                }
+                // Dispatch trial_expired or subscription_expired notification to the user if enabled
+                await dispatchAccountExpiredEmailInternal({
+                    user: u,
+                    wasTrial: u.status === "TRIAL",
+                    expRefDate: new Date(u.trialEndsAt || u.subscriptionEndsAt || now),
+                    settings
+                });
 
                 // Notify administrator of user expiration and access revocation
                 await notifyAdminUserRoleOrAccessChange({
@@ -5315,6 +5331,7 @@ export async function approveAdminApprovalAction(approvalId: string) {
                 if (payload.action === "EXPIRE_SUSPEND") {
                     const targetUser = approval.user || await prisma.user.findUnique({ where: { id: payload.userId } });
                     if (targetUser) {
+                        const priorStatus = targetUser.status;
                         const targetStatus = (targetUser.status === "SUSPENDED" || targetUser.status === "REJECTED") ? targetUser.status : "EXPIRED";
                         await prisma.user.update({
                             where: { id: targetUser.id },
@@ -5329,6 +5346,17 @@ export async function approveAdminApprovalAction(approvalId: string) {
                         for (const child of childSubAccounts) {
                             await revokePlexAccessForUserInternal(child, payload.reason || "Parent subscription/trial ended.", { bypassApproval: true }).catch(() => {});
                         }
+                        try {
+                            const settings = await prisma.settings.findUnique({ where: { id: "global" } });
+                            await dispatchAccountExpiredEmailInternal({
+                                user: targetUser,
+                                wasTrial: payload.wasTrial ?? (priorStatus === "TRIAL"),
+                                expRefDate: payload.expRefDate
+                                    ? new Date(payload.expRefDate)
+                                    : new Date(targetUser.trialEndsAt || targetUser.subscriptionEndsAt || new Date()),
+                                settings
+                            });
+                        } catch {}
                     }
                 } else if (payload.action === "INVITE_TRIAL_PLEX") {
                     const targetUser = approval.user || await prisma.user.findUnique({ where: { id: payload.userId } });
@@ -7358,6 +7386,37 @@ export async function registerTrialUserFromInvite(data: {
                 }
             } catch (plexErr: any) {
                 console.warn("[AUTO-PLEX-INVITE-WARNING]:", plexErr.message || plexErr);
+            }
+        }
+
+        // Dispatch Trial Welcome Email upon completing /join registration
+        if (newUser.email && settings?.emailNotificationsEnabled && settings?.notifyTrialWelcome) {
+            try {
+                const trialDays = settings?.defaultTrialDays || 14;
+                const expirationFormatted = new Intl.DateTimeFormat("en-US", {
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric"
+                }).format(trialEndsAt);
+                const appUrl = await getAppUrl();
+                const { subject, html } = await renderEmailTemplate("trial_welcome", {
+                    username: newUser.username,
+                    email: newUser.email,
+                    trialDays,
+                    expirationDate: expirationFormatted,
+                    appUrl,
+                    loginUrl: `${appUrl}/login`
+                });
+                await sendOrQueueEmail({
+                    to: newUser.email,
+                    subject,
+                    html,
+                    templateId: "trial_welcome",
+                    targetUser: newUser.username,
+                    userId: newUser.id
+                });
+            } catch (trialEmailErr: any) {
+                console.warn("[JOIN-TRIAL-EMAIL-WARNING]:", trialEmailErr?.message || trialEmailErr);
             }
         }
 
@@ -16418,14 +16477,20 @@ export async function sendBookToKindle(bookId: string, targetUsername?: string) 
         const kindleSender = resolveSenderAddress("kindle_delivery", resolveEmailProviderConfig(settings).from);
         const senderEmail = kindleSender.email;
         const senderFormatted = kindleSender.formatted;
+        const appUrl = await getAppUrl();
+        const { subject: kindleSubject, html: kindleHtml } = await renderEmailTemplate("kindle_delivery", {
+            title: book.title,
+            username: user.username,
+            appUrl
+        }, { wrapInLayout: false });
 
         try {
             const mailRes = await sendOrQueueEmail({
                 to: user.kindleEmail,
                 from: senderFormatted,
-                subject: `Deliver Book: ${book.title}`,
+                subject: kindleSubject,
                 text: `Delivering your ebook "${book.title}" to your Kindle device.`,
-                html: `<p>Delivering your ebook "${book.title}" to your Kindle device.</p>`,
+                html: kindleHtml,
                 templateId: "kindle_delivery",
                 targetUser: user.username,
                 userId: user.id,
@@ -16485,6 +16550,29 @@ export async function sendBookToKindle(bookId: string, targetUsername?: string) 
                     })
                 }
             }).catch(() => {});
+
+            if (mailRes.sent && !mailRes.queued && user.email && !user.email.endsWith("@plex.local") && user.email.toLowerCase() !== user.kindleEmail.toLowerCase()) {
+                try {
+                    const { subject: successSubj, html: successHtml } = await renderEmailTemplate("kindle_success", {
+                        username: user.username,
+                        title: book.title,
+                        author: book.author || "Unknown Author",
+                        kindleEmail: user.kindleEmail,
+                        fileSizeMb: String(validation.fileSizeMb || 0),
+                        appUrl
+                    });
+                    await sendOrQueueEmail({
+                        to: user.email,
+                        subject: successSubj,
+                        html: successHtml,
+                        templateId: "kindle_success",
+                        targetUser: user.username,
+                        userId: user.id
+                    });
+                } catch (succErr) {
+                    console.warn("[KINDLE-SUCCESS-EMAIL-WARN]:", succErr);
+                }
+            }
 
             revalidatePath("/library");
             return { success: true };
@@ -16714,14 +16802,20 @@ async function sendBookToUserKindleInternal(bookId: string, username: string) {
     const kindleSender = resolveSenderAddress("kindle_delivery", resolveEmailProviderConfig(settings).from);
     const senderEmail = kindleSender.email;
     const senderFormatted = kindleSender.formatted;
+    const appUrl = await getAppUrl();
+    const { subject: kindleSubject, html: kindleHtml } = await renderEmailTemplate("kindle_delivery", {
+        title: book.title,
+        username,
+        appUrl
+    }, { wrapInLayout: false });
 
     try {
         const mailRes = await sendOrQueueEmail({
             to: user.kindleEmail,
             from: senderFormatted,
-            subject: `Deliver Book: ${book.title}`,
+            subject: kindleSubject,
             text: `Delivering your ebook "${book.title}" to your Kindle device.`,
-            html: `<p>Delivering your ebook "${book.title}" to your Kindle device.</p>`,
+            html: kindleHtml,
             templateId: "kindle_delivery",
             targetUser: username,
             userId: user.id,
@@ -16782,6 +16876,29 @@ async function sendBookToUserKindleInternal(bookId: string, username: string) {
                 })
             }
         }).catch(() => {});
+
+        if (mailRes.sent && !mailRes.queued && user.email && !user.email.endsWith("@plex.local") && user.email.toLowerCase() !== user.kindleEmail.toLowerCase()) {
+            try {
+                const { subject: successSubj, html: successHtml } = await renderEmailTemplate("kindle_success", {
+                    username: user.username,
+                    title: book.title,
+                    author: book.author || "Unknown Author",
+                    kindleEmail: user.kindleEmail,
+                    fileSizeMb: String(validation.fileSizeMb || 0),
+                    appUrl
+                });
+                await sendOrQueueEmail({
+                    to: user.email,
+                    subject: successSubj,
+                    html: successHtml,
+                    templateId: "kindle_success",
+                    targetUser: user.username,
+                    userId: user.id
+                });
+            } catch (succErr) {
+                console.warn("[AUTO-KINDLE-SUCCESS-EMAIL-WARN]:", succErr);
+            }
+        }
 
         return { success: true };
     } catch (e: any) {

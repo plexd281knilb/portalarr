@@ -213,8 +213,7 @@ export async function sendOrQueueEmail(options: {
             "admin_approval",
             "media_request_admin",
             "seerr_request_new_admin",
-            "ticket_error_alert",
-            "library_access_request"
+            "ticket_error_alert"
         ]);
         const recipientList = (Array.isArray(options.to) ? options.to : [options.to])
             .map(e => (e || "").trim().toLowerCase())

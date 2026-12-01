@@ -157,7 +157,7 @@ export default function EmailManagement() {
     const [policyRecipientFilter, setPolicyRecipientFilter] = useState<"ALL" | "USER" | "ADMIN" | "BOTH">("ALL");
 
     const getTemplateRecipient = (tplId: string): "ADMIN" | "USER" | "BOTH" => {
-        const adminTpls = ["admin_new_user", "admin_user_access_revoked", "admin_payment_received", "admin_approval", "media_request_admin", "seerr_request_new_admin", "ticket_error_alert", "library_access_request"];
+        const adminTpls = ["admin_new_user", "admin_user_access_revoked", "admin_payment_received", "admin_approval", "media_request_admin", "seerr_request_new_admin", "ticket_error_alert"];
         if (adminTpls.includes(tplId)) return "ADMIN";
         if (tplId.startsWith("ticket_")) return "BOTH";
         return "USER";
@@ -1609,8 +1609,7 @@ export default function EmailManagement() {
                                             "admin_user_access_revoked",
                                             "media_request_admin",
                                             "seerr_request_new_admin",
-                                            "ticket_error_alert",
-                                            "library_access_request"
+                                            "ticket_error_alert"
                                         ].includes(currentTemplate.id);
 
                                         return (
@@ -2401,7 +2400,7 @@ export default function EmailManagement() {
                                     <div className="flex items-center gap-1.5 min-w-0">
                                         <FolderCheck className="h-3 w-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
                                         <span className="text-muted-foreground font-medium">Approval Gate:</span>
-                                        {isCategoryApprovalRequired(["trial_expired", "admin_user_access_revoked"]) ? (
+                                        {isCategoryApprovalRequired(["trial_expired", "subscription_expired", "admin_user_access_revoked"]) ? (
                                             <Badge variant="outline" className="text-[9px] px-1 py-0 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30">
                                                 Staged
                                             </Badge>
@@ -2413,12 +2412,12 @@ export default function EmailManagement() {
                                     </div>
                                     <div className="flex items-center gap-1.5 shrink-0">
                                         <Label htmlFor="gate-trial_expired" className="text-[10px] text-muted-foreground cursor-pointer select-none">
-                                            {isCategoryApprovalRequired(["trial_expired", "admin_user_access_revoked"]) ? "Require Review" : "Auto-Send"}
+                                            {isCategoryApprovalRequired(["trial_expired", "subscription_expired", "admin_user_access_revoked"]) ? "Require Review" : "Auto-Send"}
                                         </Label>
                                         <Switch
                                             id="gate-trial_expired"
-                                            checked={isCategoryApprovalRequired(["trial_expired", "admin_user_access_revoked"])}
-                                            onCheckedChange={(val) => handleToggleCategoryApproval(["trial_expired", "admin_user_access_revoked"], val)}
+                                            checked={isCategoryApprovalRequired(["trial_expired", "subscription_expired", "admin_user_access_revoked"])}
+                                            onCheckedChange={(val) => handleToggleCategoryApproval(["trial_expired", "subscription_expired", "admin_user_access_revoked"], val)}
                                             disabled={savingApprovalPolicy || !approvalSettings.requireApprovalForEmails}
                                             className="scale-75"
                                         />
@@ -2526,7 +2525,7 @@ export default function EmailManagement() {
                                             <CalendarClock className="h-4 w-4 text-amber-500" /> Advance Renewal Reminders
                                         </div>
                                         <p className="text-[11px] text-muted-foreground leading-tight">
-                                            Send multi-stage advance renewal warnings before annual ($180/yr at 30d, 14d, 7d, 3d, 1d) or monthly ($15/mo at 3d, 1d) subscriptions expire, including transparent payment memos and discounted balances.
+                                            Send multi-stage advance renewal warnings before annual ($180/yr at 60d, 30d, 14d, 3d, 1d) or monthly ($17.50/mo at 7d, 3d, 1d) subscriptions expire at 6:00 PM CST, including transparent payment memos and discounted balances.
                                         </p>
                                     </div>
                                     <Switch
@@ -2539,7 +2538,7 @@ export default function EmailManagement() {
                                     <div className="flex items-center gap-1.5 min-w-0">
                                         <FolderCheck className="h-3 w-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
                                         <span className="text-muted-foreground font-medium">Approval Gate:</span>
-                                        {isCategoryApprovalRequired(["subscription_renewal_reminder_yearly", "subscription_renewal_reminder_monthly", "subscription_renewal_reminder"]) ? (
+                                        {isCategoryApprovalRequired(["subscription_renewal_reminder_yearly", "subscription_renewal_reminder_monthly"]) ? (
                                             <Badge variant="outline" className="text-[9px] px-1 py-0 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30">
                                                 Staged
                                             </Badge>
@@ -2551,12 +2550,12 @@ export default function EmailManagement() {
                                     </div>
                                     <div className="flex items-center gap-1.5 shrink-0">
                                         <Label htmlFor="gate-subscription_renewal" className="text-[10px] text-muted-foreground cursor-pointer select-none">
-                                            {isCategoryApprovalRequired(["subscription_renewal_reminder_yearly", "subscription_renewal_reminder_monthly", "subscription_renewal_reminder"]) ? "Require Review" : "Auto-Send"}
+                                            {isCategoryApprovalRequired(["subscription_renewal_reminder_yearly", "subscription_renewal_reminder_monthly"]) ? "Require Review" : "Auto-Send"}
                                         </Label>
                                         <Switch
                                             id="gate-subscription_renewal"
-                                            checked={isCategoryApprovalRequired(["subscription_renewal_reminder_yearly", "subscription_renewal_reminder_monthly", "subscription_renewal_reminder"])}
-                                            onCheckedChange={(val) => handleToggleCategoryApproval(["subscription_renewal_reminder_yearly", "subscription_renewal_reminder_monthly", "subscription_renewal_reminder"], val)}
+                                            checked={isCategoryApprovalRequired(["subscription_renewal_reminder_yearly", "subscription_renewal_reminder_monthly"])}
+                                            onCheckedChange={(val) => handleToggleCategoryApproval(["subscription_renewal_reminder_yearly", "subscription_renewal_reminder_monthly"], val)}
                                             disabled={savingApprovalPolicy || !approvalSettings.requireApprovalForEmails}
                                             className="scale-75"
                                         />

@@ -78,7 +78,6 @@ export function getTemplateSenderCategory(templateId?: string): SenderCategory {
         id === "password_reset" ||
         id.startsWith("trial_") ||
         id === "admin_user_access_revoked" ||
-        id === "library_access_request" ||
         id === "admin_approval" ||
         id === "auth" ||
         id === "accounts"
@@ -638,49 +637,6 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         ]
     },
     {
-        id: "library_access_request",
-        name: "Library Access Request (Admins)",
-        description: "Sent to administrators when a user requests access to a book or audiobook library.",
-        triggerEvent: "Triggered when a user clicks 'Request Access' on a private or restricted library card from the /library page, alerting admins to update allowed users.",
-        category: "REQUESTS",
-        defaultSubject: "Library Access Request from {username}",
-        defaultBody: `<h2>Library Access Request</h2>
-<p>The user <strong>{username}</strong> has requested access to the Book & Audiobook Library.</p>
-
-<div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
-    <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 140px; color: #475569;">Username:</td>
-            <td class="recap-kv-value" style="padding: 6px 0;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{username}</code></td>
-        </tr>
-        <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Personal Email:</td>
-            <td class="recap-kv-value" style="padding: 6px 0;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{email}</code></td>
-        </tr>
-        <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Send-to-Kindle:</td>
-            <td class="recap-kv-value" style="padding: 6px 0;"><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{kindleEmail}</code></td>
-        </tr>
-    </table>
-</div>
-
-<h3 style="color: #0f172a; margin-bottom: 8px;">How to Approve:</h3>
-<p style="line-height: 1.6;">
-    To grant access to this user, log into DomsHomeLab and open the Book Library Manage tab. 
-    Edit the library you want them to access and add <strong><code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{username}</code></strong> to the Allowed Users list.
-</p>
-<div style="text-align: center; margin: 24px 0;">
-    <a href="{accessUrl}" style="background-color: #0369a1; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-block;">Open Access Settings</a>
-</div>`,
-        variables: [
-            { key: "{username}", description: "Username requesting access", sampleValue: "clara_b" },
-            { key: "{email}", description: "User's personal email", sampleValue: "clara@example.com" },
-            { key: "{kindleEmail}", description: "User's Kindle email", sampleValue: "clara_kindle@kindle.com" },
-            { key: "{accessUrl}", description: "URL to Access Control page", sampleValue: "https://portal.example.com/settings/access" },
-            { key: "{appUrl}", description: "Base URL of DomsHomeLab", sampleValue: "https://portal.example.com" }
-        ]
-    },
-    {
         id: "trial_welcome",
         name: "Free Trial Welcome & Activation",
         description: "Sent to users when their free trial account is created or approved, detailing trial duration, expiration date, and library access.",
@@ -725,7 +681,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         id: "trial_expiring_soon",
         name: "Trial Expiring Soon Reminder",
         description: "Sent to trial users a few days before their trial expires reminding them to renew or upgrade their access.",
-        triggerEvent: "Triggered automatically by the background trial monitoring cron when an active trial has 3 or fewer days remaining before expiration.",
+        triggerEvent: "Triggered automatically daily at 6:00 PM CST when an active trial has 3 or fewer calendar days remaining before expiration.",
         category: "TRIALS",
         defaultSubject: "Your DomsHomeLab Trial Ends Soon ({daysRemaining} days left)",
         defaultBody: `<h2>Your Free Trial is Ending Soon</h2>
@@ -755,7 +711,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         id: "trial_expired",
         name: "Trial Period Expired Notice",
         description: "Sent to users when their trial period has concluded and their library access has paused.",
-        triggerEvent: "Triggered automatically when a user's trial period concludes and grace period expires, pausing active Plex library shares.",
+        triggerEvent: "Triggered automatically when a trial expires beyond the grace period (or immediately when an administrator approves the staged expiration revocation in the Approval Queue).",
         category: "TRIALS",
         defaultSubject: "Your DomsHomeLab Trial Has Ended",
         defaultBody: `<h2>Your Trial Period Has Ended</h2>
@@ -765,7 +721,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>Your account, bookmarks, and request history remain safely saved. You can reactivate your account at any time by upgrading to full access.</p>
 
 <div style="text-align: center; margin: 28px 0;">
-    <a href="{renewUrl}" style="background-color: #4f46e5; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Reactivate & Upgrade Account</a>
+    <a href="{renewUrl}" style="background-color: #d97706; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Reactivate &amp; Upgrade Account</a>
 </div>
 <p style="font-size: 13px; color: #475569;">Thank you for trying DomsHomeLab! If you have any feedback or questions, let me know.</p>`,
         variables: [
@@ -773,6 +729,31 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             { key: "{email}", description: "Email address of user", sampleValue: "jordan@example.com" },
             { key: "{expirationDate}", description: "Date when trial concluded", sampleValue: "October 15, 2026" },
             { key: "{renewUrl}", description: "URL to renewal page", sampleValue: "https://portal.example.com/profile" },
+            { key: "{appUrl}", description: "Base URL of DomsHomeLab", sampleValue: "https://portal.example.com" }
+        ]
+    },
+    {
+        id: "subscription_expired",
+        name: "Membership Subscription Expired Notice",
+        description: "Sent to paid members when their subscription and grace period conclude and Plex library access is paused.",
+        triggerEvent: "Triggered automatically when a paid member's subscription concludes beyond the grace period (or immediately when an administrator approves the staged expiration revocation in the Approval Queue).",
+        category: "PAYMENTS",
+        defaultSubject: "Your DomsHomeLab Membership Has Expired",
+        defaultBody: `<h2>Your Membership Has Expired</h2>
+<p>Hi <strong>{username}</strong>,</p>
+<p>Your DomsHomeLab (d281knilb) membership expired on <strong>{expirationDate}</strong>, and your Plex library access has been temporarily paused.</p>
+
+<p>Your account, watch history, bookmarks, and request history remain safely saved. You can restore your full access at any time by submitting a renewal payment on your profile billing page.</p>
+
+<div style="text-align: center; margin: 28px 0;">
+    <a href="{renewUrl}" style="background-color: #d97706; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Renew Membership &amp; Restore Access</a>
+</div>
+<p style="font-size: 13px; color: #475569;">If you have already sent a payment or have any questions about your billing cycle, reply or reach out to the server admin.</p>`,
+        variables: [
+            { key: "{username}", description: "Username of member", sampleValue: "jordan_reader" },
+            { key: "{email}", description: "Email address of member", sampleValue: "jordan@example.com" },
+            { key: "{expirationDate}", description: "Date when membership expired", sampleValue: "December 31, 2026" },
+            { key: "{renewUrl}", description: "URL to profile billing & renewal options", sampleValue: "https://portal.example.com/profile" },
             { key: "{appUrl}", description: "Base URL of DomsHomeLab", sampleValue: "https://portal.example.com" }
         ]
     },
@@ -1347,7 +1328,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         id: "subscription_renewal_reminder_yearly",
         name: "Annual Membership Renewal Warning (Yearly Plan)",
         description: "Sent to members on the Annual Plan ($180/yr) at multiple milestones (60, 30, 14, 3, and 1 days remaining) so they have advance notice before their annual amount comes due.",
-        triggerEvent: "Triggered automatically at 60, 30, 14, 3, and 1 days before an annual subscription expires, detailing annual rate, referral reward discounts, monthly alternative ($17.50/mo), and payment methods.",
+        triggerEvent: "Triggered automatically daily at 6:00 PM CST at 60, 30, 14, 3, and 1 calendar days before an annual subscription expires, detailing annual rate, referral reward discounts, monthly alternative ($17.50/mo), and payment methods.",
         category: "PAYMENTS",
         defaultSubject: "Annual Membership Renewal Notice: {daysRemaining} Days Left ({amountDue})",
         defaultBody: `<h2>Annual Membership Renewal Notice</h2>
@@ -1413,7 +1394,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         id: "subscription_renewal_reminder_monthly",
         name: "Monthly Membership Renewal Warning (Monthly Plan)",
         description: "Sent to members on the Monthly Plan ($17.50/mo) at 7, 3, and 1 days remaining, alerting them of their upcoming monthly payment.",
-        triggerEvent: "Triggered automatically at 7, 3, and 1 days before a monthly subscription renews, detailing renewal amount ($17.50/mo), payment memo, and payment instructions.",
+        triggerEvent: "Triggered automatically daily at 6:00 PM CST at 7, 3, and 1 calendar days before a monthly subscription renews, detailing renewal amount ($17.50/mo), payment memo, and payment instructions.",
         category: "PAYMENTS",
         defaultSubject: "Monthly Membership Renewal Notice: {daysRemaining} Days Left ({amountDue})",
         defaultBody: `<h2>Monthly Membership Renewal Notice</h2>
@@ -1457,57 +1438,6 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             { key: "{amountDue}", description: "Net amount due", sampleValue: "$17.50" },
             { key: "{paymentMemo}", description: "Clean payment memo tag (member username)", sampleValue: "jordan_reader" },
             { key: "{billingUrl}", description: "Link to user profile billing section", sampleValue: "https://portal.example.com/profile" },
-            { key: "{appUrl}", description: "Base URL of DomsHomeLab", sampleValue: "https://portal.example.com" }
-        ]
-    },
-    {
-        id: "subscription_renewal_reminder",
-        name: "Subscription Renewal & Payment Reminder",
-        description: "Sent to members before their annual or monthly subscription renews, including any referral reward credits and discounted totals.",
-        triggerEvent: "Triggered prior to annual or monthly subscription renewal, detailing renewal amounts, applied referral credits, and payment methods.",
-        category: "PAYMENTS",
-        defaultSubject: "Your DomsHomeLab Membership Renewal Notice ({renewalDate})",
-        defaultBody: `<h2>Membership Renewal Notice</h2>
-<p>Hi <strong>{username}</strong>,</p>
-<p>Your DomsHomeLab (d281knilb) membership is scheduled for renewal on <strong>{renewalDate}</strong>.</p>
-
-<div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 18px; border-radius: 8px; margin: 20px 0;">
-    <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 170px; color: #475569;">Standard Annual Rate:</td>
-            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{basePrice}</td>
-        </tr>
-        <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Referral Rewards:</td>
-            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 700;">{referralDiscountText}</td>
-        </tr>
-        <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Annual Amount Due:</td>
-            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;">{amountDue}</td>
-        </tr>
-        <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Monthly Alternative:</td>
-            <td class="recap-kv-value" style="padding: 6px 0; color: #4f46e5; font-weight: 600;">{monthlyAlternativeText}</td>
-        </tr>
-    </table>
-</div>
-
-<p style="font-size: 14px; color: #334155; line-height: 1.6;">
-    {referralNoticeDetails}
-</p>
-
-<div style="text-align: center; margin: 28px 0;">
-    <a href="{appUrl}/profile" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Payment Details & Memo</a>
-</div>
-<p style="font-size: 13px; color: #475569;">Thank you for being a valued member of DomsHomeLab!</p>`,
-        variables: [
-            { key: "{username}", description: "Username of user", sampleValue: "jordan_reader" },
-            { key: "{renewalDate}", description: "Expiration or renewal date", sampleValue: "January 1, 2027" },
-            { key: "{basePrice}", description: "Standard base annual price", sampleValue: "$180.00 / year" },
-            { key: "{referralDiscountText}", description: "Referral discount summary", sampleValue: "-$15.00 (1 friend referred)" },
-            { key: "{amountDue}", description: "Net amount due after referral credits", sampleValue: "$165.00" },
-            { key: "{monthlyAlternativeText}", description: "Delayed monthly payment terms", sampleValue: "$17.50/month starting February 1, 2027" },
-            { key: "{referralNoticeDetails}", description: "Detailed referral credit explanation", sampleValue: "You earned 1 free month for referring @alex_cinephile! Your next annual payment is discounted by $15.00 ($165.00 total) or your monthly billing is delayed until February 1, 2027." },
             { key: "{appUrl}", description: "Base URL of DomsHomeLab", sampleValue: "https://portal.example.com" }
         ]
     },
