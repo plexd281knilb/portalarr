@@ -2619,11 +2619,11 @@ export default function EmailManagement() {
                                         <CalendarClock className="h-4 w-4 text-amber-500" />
                                         <span>Automated Subscription Renewal Reminder Sweep</span>
                                         <Badge variant="outline" className="text-[10px] border-amber-500/30 text-amber-700 dark:text-amber-400 bg-amber-500/10">
-                                            Runs Hourly in Background
+                                            Runs Daily at 6:00 PM CST
                                         </Badge>
                                     </div>
                                     <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
-                                        The renewal reminder engine scans all active subscriptions and evaluates impending expirations. Annual subscribers receive staged reminders at 30, 14, 7, 3, and 1 days before expiration, while monthly members receive reminders at 3 and 1 days. All sent milestones are recorded idempotently on the user profile to prevent duplicate reminders within the same billing cycle.
+                                        The renewal reminder engine scans active subscriptions daily at 6:00 PM CST and evaluates impending expirations. Annual subscribers receive staged reminders at 60, 30, 14, 3, and 1 days before expiration, while monthly members receive reminders at 7, 3, and 1 days. All sent milestones are recorded idempotently on the user profile to prevent duplicate reminders within the same billing cycle.
                                     </p>
                                     {renewalCheckResult && (
                                         <div className={`mt-2 text-xs font-semibold flex items-center gap-1.5 p-2 rounded-lg ${
@@ -2673,7 +2673,7 @@ export default function EmailManagement() {
                                         </Badge>
                                     </div>
                                     <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
-                                        Runs automatically every year on the Saturday before Thanksgiving (at 9:00 AM local time) with live movie/show totals, current pricing, due dates, payment instructions, streaming competitor comparisons, and new feature highlights. Deduplicated once per year.
+                                        Runs automatically every year on the Saturday before Thanksgiving (at 6:00 PM CST) with live movie/show totals, current pricing, due dates, payment instructions, streaming competitor comparisons, and new feature highlights. Deduplicated once per year.
                                     </p>
                                     {annualRecapResult && (
                                         <div className={`mt-2 text-xs font-semibold flex items-center gap-1.5 p-2 rounded-lg ${

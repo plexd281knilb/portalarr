@@ -4,6 +4,11 @@ import { decryptData } from "@/lib/encryption";
 import { logger } from "@/lib/logger";
 import { isPlexMaintenanceWindow } from "@/lib/curation/schedule-helper";
 import { getNonProdAutomaticEmailBlockReason } from "@/lib/version";
+import {
+    AUTOMATED_REMINDER_SEND_HOUR_CENTRAL,
+    createCentralTimeDate,
+    getCentralTimeParts
+} from "@/lib/subscription-reminders";
 
 const MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
@@ -22,30 +27,26 @@ export function getThanksgivingDate(year: number): Date {
 }
 
 /**
- * Returns the Saturday immediately before US Thanksgiving (always 5 days prior, Nov 17–23).
+ * Returns the Saturday immediately before US Thanksgiving (always 5 days prior, Nov 17–23)
+ * at 6:00 PM CST (America/Chicago 18:00).
  */
 export function getSaturdayBeforeThanksgiving(year: number): Date {
     const thanksgiving = getThanksgivingDate(year);
-    return new Date(year, 10, thanksgiving.getDate() - 5, 9, 0, 0, 0);
+    return createCentralTimeDate(year, 10, thanksgiving.getDate() - 5, AUTOMATED_REMINDER_SEND_HOUR_CENTRAL, 0);
 }
 
 /**
  * Returns true if `now` falls within the automated dispatch window for the Saturday before Thanksgiving.
- * Window starts at 9:00 AM local time on that Saturday and extends through Sunday 11:59 PM
+ * Window starts at 6:00 PM CST on that Saturday and extends through Sunday 11:59 PM CST
  * so a brief Saturday restart never skips the annual broadcast. Year-level deduplication
  * (`lastAnnualRecapYear`) ensures it fires at most once per calendar year.
  */
 export function isAnnualRecapWindow(now: Date = new Date()): boolean {
-    const year = now.getFullYear();
+    const year = getCentralTimeParts(now).year;
+    const thanksgiving = getThanksgivingDate(year);
     const saturdayStart = getSaturdayBeforeThanksgiving(year);
     const windowEnd = new Date(
-        year,
-        saturdayStart.getMonth(),
-        saturdayStart.getDate() + 1,
-        23,
-        59,
-        59,
-        999
+        createCentralTimeDate(year, 10, thanksgiving.getDate() - 4, 23, 59).getTime() + 59_999
     );
     return now.getTime() >= saturdayStart.getTime() && now.getTime() <= windowEnd.getTime();
 }
@@ -54,16 +55,11 @@ export function isAnnualRecapWindow(now: Date = new Date()): boolean {
  * Computes the next upcoming Saturday-before-Thanksgiving date (or this year's if not yet completed).
  */
 export function getNextAnnualRecapDate(now: Date = new Date(), lastSentYear?: number | null): Date {
-    const year = now.getFullYear();
+    const year = getCentralTimeParts(now).year;
+    const thanksgiving = getThanksgivingDate(year);
     const thisYearsSaturday = getSaturdayBeforeThanksgiving(year);
     const windowEnd = new Date(
-        year,
-        thisYearsSaturday.getMonth(),
-        thisYearsSaturday.getDate() + 1,
-        23,
-        59,
-        59,
-        999
+        createCentralTimeDate(year, 10, thanksgiving.getDate() - 4, 23, 59).getTime() + 59_999
     );
 
     if (lastSentYear === year || now.getTime() > windowEnd.getTime()) {
@@ -343,7 +339,7 @@ export async function sendAnnualThanksgivingRecapInternal(options?: {
     failed: number;
 }> {
     const now = options?.now || new Date();
-    const currentYear = now.getFullYear();
+    const currentYear = getCentralTimeParts(now).year;
     const force = Boolean(options?.force);
 
     const settings = await prisma.settings.findUnique({ where: { id: "global" } });

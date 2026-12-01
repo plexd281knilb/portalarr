@@ -256,15 +256,20 @@ export async function getSystemSchedulesStatusAction(): Promise<{
         });
 
         // 4. Subscription Renewal Notices
-        const renewalNext = calculateNextRunTime("every_hour", lastRenewalReminder, now);
+        const {
+            getNextDailyReminderRunTime,
+            getCentralTimeParts,
+            AUTOMATED_REMINDER_TIMEZONE
+        } = await import("@/lib/subscription-reminders");
+        const renewalNext = getNextDailyReminderRunTime(now, lastRenewalReminder);
         tasks.push({
             id: "subscription_renewal_reminders",
             name: "Subscription Renewal Reminders",
             category: "billing",
             categoryLabel: "Billing & Subscriptions",
-            description: "Checks 45-day, 30-day, and 14-day renewal notice milestones and dispatches automated reminder emails to members.",
-            cadence: "every_hour",
-            cadenceLabel: "Hourly (Every 60m)",
+            description: "Checks renewal notice milestones daily and dispatches automated reminder emails at 6:00 PM CST.",
+            cadence: "daily_6pm_cst",
+            cadenceLabel: "Daily at 6:00 PM CST",
             enabled: true,
             lastRunAt: lastRenewalReminder ? lastRenewalReminder.toISOString() : null,
             lastRunDisplay: formatLastRunDisplay(lastRenewalReminder),
@@ -276,27 +281,41 @@ export async function getSystemSchedulesStatusAction(): Promise<{
             isConfigurable: false
         });
 
-        // 4b. Annual Thanksgiving Recap Broadcast (Saturday before Thanksgiving)
+        // 4b. Annual Thanksgiving Recap Broadcast (Saturday before Thanksgiving at 6:00 PM CST)
         const { getNextAnnualRecapDate } = await import("@/lib/annual-recap");
         const annualRecapEnabled = Boolean(settings?.emailNotificationsEnabled) && (settings?.notifyAnnualThanksgivingRecap ?? true);
         const lastAnnualYear = settings?.lastAnnualRecapYear ?? null;
         const nextAnnualDate = getNextAnnualRecapDate(now, lastAnnualYear);
-        const nextAnnualFormatted = nextAnnualDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-        const diffDaysAnnual = Math.max(0, Math.ceil((nextAnnualDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)));
+        const nextAnnualFormatted = nextAnnualDate.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+            timeZone: AUTOMATED_REMINDER_TIMEZONE
+        });
+        const centralNow = getCentralTimeParts(now);
+        const centralNextAnnual = getCentralTimeParts(nextAnnualDate);
+        const diffDaysAnnual = Math.max(
+            0,
+            Math.round(
+                (Date.UTC(centralNextAnnual.year, centralNextAnnual.month - 1, centralNextAnnual.day) -
+                    Date.UTC(centralNow.year, centralNow.month - 1, centralNow.day)) /
+                    (24 * 60 * 60 * 1000)
+            )
+        );
         tasks.push({
             id: "annual_thanksgiving_recap",
             name: "Annual Thanksgiving Recap Broadcast",
             category: "billing",
             categoryLabel: "Billing & Subscriptions",
-            description: "Sends the yearly recap (pricing at a glance, due date, payment methods, library totals, streaming comparisons, new features, and roadmap) on the Saturday before Thanksgiving.",
+            description: "Sends the yearly recap (pricing at a glance, due date, payment methods, library totals, streaming comparisons, new features, and roadmap) on the Saturday before Thanksgiving at 6:00 PM CST.",
             cadence: "annual_thanksgiving_saturday",
-            cadenceLabel: "Yearly (Sat before Thanksgiving)",
+            cadenceLabel: "Yearly (Sat before Thanksgiving, 6:00 PM CST)",
             enabled: annualRecapEnabled,
-            lastRunAt: lastAnnualYear ? `${lastAnnualYear}-11-01T09:00:00.000Z` : null,
+            lastRunAt: lastAnnualYear ? `${lastAnnualYear}-11-01T18:00:00.000Z` : null,
             lastRunDisplay: lastAnnualYear ? `Sent for ${lastAnnualYear}` : "Not sent yet",
             nextRunAt: nextAnnualDate.toISOString(),
             nextRunRelative: annualRecapEnabled
-                ? (diffDaysAnnual === 0 ? "Scheduled Today" : `in ${diffDaysAnnual}d (${nextAnnualFormatted})`)
+                ? (diffDaysAnnual === 0 ? "Scheduled Today (6:00 PM CST)" : `in ${diffDaysAnnual}d (${nextAnnualFormatted}, 6:00 PM CST)`)
                 : "Email notifications disabled",
             isDue: false,
             status: !annualRecapEnabled ? "disabled" : "idle",
@@ -547,7 +566,7 @@ export async function triggerManualScheduleRunAction(actionKey: string): Promise
             }
             case "renewal_reminders": {
                 const { sendSubscriptionRenewalRemindersInternal } = await import("./payment-actions");
-                await sendSubscriptionRenewalRemindersInternal();
+                await sendSubscriptionRenewalRemindersInternal({ force: true });
                 (global as any).__PORTALARR_LAST_RENEWAL_REMINDER_TIME = now.getTime();
                 return { success: true, message: "Subscription renewal notices checked and sent where due." };
             }

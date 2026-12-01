@@ -7,7 +7,16 @@ import { encryptData, decryptData } from "../src/lib/encryption";
 import { calculateProratedBilling } from "../src/lib/prorated-billing";
 import { parseCashAppEmail, extractAmount, calculateAlignedExpiryDate } from "../src/lib/payment-email-scraper";
 import { evaluatePaymentThreshold } from "../src/lib/payment-threshold-engine";
-import { parseReminderDays, formatReminderDays, getNextRenewalReminderInfo, isUserSubscriptionPaidForCycle } from "../src/lib/subscription-reminders";
+import {
+    parseReminderDays,
+    formatReminderDays,
+    getNextRenewalReminderInfo,
+    isUserSubscriptionPaidForCycle,
+    createCentralTimeDate,
+    getCentralTimeParts,
+    isDailyReminderSendWindowOpen,
+    getNextDailyReminderRunTime
+} from "../src/lib/subscription-reminders";
 import { matchesCloudflareBypass, matchesCloudflareSuperUser, matchesCloudflareAdmin } from "../src/lib/edge-policy-paths";
 import { parseAmazonBounceEmail } from "../src/lib/kindle-email-scanner";
 import { getBookCleanTitleKey, getBookCompositeDedupKey } from "../src/lib/books/book-dedup";
@@ -979,6 +988,105 @@ async function runTestSuite() {
             });
             if (extendedTrialInfo.status !== "due_today") {
                 throw new Error(`Expected extended trial with old cycleTarget to be due_today, got ${extendedTrialInfo.status}`);
+            }
+
+            // Calendar-day renewal reminder boundary checks (prevents 23:59:59.999 + Math.ceil off-by-one)
+            const dec31Expiry = new Date(2026, 11, 31, 23, 59, 59, 999);
+            const dec1Now = new Date(2026, 11, 1, 11, 51, 50);
+            const dec31Member = {
+                id: "dec31-rem-test",
+                username: "dec31member",
+                role: "USER",
+                status: "APPROVED",
+                subscriptionCadence: "YEARLY",
+                subscriptionEndsAt: dec31Expiry,
+                paymentTransactions: []
+            };
+            const dec1PaidCheck = isUserSubscriptionPaidForCycle({
+                user: dec31Member,
+                now: dec1Now,
+                maxMilestoneDays: 30
+            });
+            if (dec1PaidCheck.isPaid) {
+                throw new Error(`Expected Dec 31 member checked on Dec 1 (30d notice) to have isPaid=false, got true (${dec1PaidCheck.reason})`);
+            }
+            const dec1ReminderInfo = getNextRenewalReminderInfo({
+                user: dec31Member,
+                settings: { yearlyRenewalReminderDays: "30, 14, 3, 1" },
+                now: dec1Now
+            });
+            if (
+                dec1ReminderInfo.status !== "due_today" ||
+                dec1ReminderInfo.daysRemaining !== 30 ||
+                dec1ReminderInfo.nextMilestoneDays !== 30 ||
+                dec1ReminderInfo.daysUntilNextReminder !== 0
+            ) {
+                throw new Error(`Expected Dec 1 check for Dec 31 expiry to be due_today (30d remaining), got ${JSON.stringify(dec1ReminderInfo)}`);
+            }
+
+            const nov30Now = new Date(2026, 10, 30, 11, 51, 50);
+            const nov30ReminderInfo = getNextRenewalReminderInfo({
+                user: dec31Member,
+                settings: { yearlyRenewalReminderDays: "30, 14, 3, 1" },
+                now: nov30Now
+            });
+            if (
+                nov30ReminderInfo.status !== "paid" ||
+                nov30ReminderInfo.daysRemaining !== 31 ||
+                nov30ReminderInfo.daysUntilNextReminder !== 1 ||
+                !nov30ReminderInfo.nextReminderDate ||
+                nov30ReminderInfo.nextReminderDate.getMonth() !== 11 ||
+                nov30ReminderInfo.nextReminderDate.getDate() !== 1 ||
+                !nov30ReminderInfo.details.includes("in 1 day)")
+            ) {
+                throw new Error(`Expected Nov 30 check for Dec 31 expiry to schedule Dec 1 in 1 day, got ${JSON.stringify(nov30ReminderInfo)}`);
+            }
+
+            const sameDayActiveInfo = getNextRenewalReminderInfo({
+                user: dec31Member,
+                settings: { yearlyRenewalReminderDays: "30, 14, 3, 1" },
+                now: new Date(2026, 11, 31, 10, 0, 0)
+            });
+            if (sameDayActiveInfo.status !== "due_today" || sameDayActiveInfo.daysRemaining !== 1) {
+                throw new Error(`Expected same-day active Dec 31 expiry to be due_today with 1 day remaining, got ${JSON.stringify(sameDayActiveInfo)}`);
+            }
+
+            const pastExpiryInfo = getNextRenewalReminderInfo({
+                user: dec31Member,
+                settings: { yearlyRenewalReminderDays: "30, 14, 3, 1" },
+                now: new Date(2027, 0, 1, 0, 0, 1)
+            });
+            if (pastExpiryInfo.status !== "expired" || pastExpiryInfo.daysRemaining > 0) {
+                throw new Error(`Expected past-expiry Dec 31 member on Jan 1 to be expired, got ${JSON.stringify(pastExpiryInfo)}`);
+            }
+
+            // 6:00 PM CST (America/Chicago 18:00) daily automated reminder window checks
+            const dec1_9amCst = createCentralTimeDate(2026, 11, 1, 9, 0);
+            const dec1_559pmCst = createCentralTimeDate(2026, 11, 1, 17, 59);
+            const dec1_6pmCst = createCentralTimeDate(2026, 11, 1, 18, 0);
+            const dec1_1159pmCst = createCentralTimeDate(2026, 11, 1, 23, 59);
+            if (isDailyReminderSendWindowOpen(dec1_9amCst) || isDailyReminderSendWindowOpen(dec1_559pmCst)) {
+                throw new Error("Expected daily reminder send window to be closed before 6:00 PM CST");
+            }
+            if (!isDailyReminderSendWindowOpen(dec1_6pmCst) || !isDailyReminderSendWindowOpen(dec1_1159pmCst)) {
+                throw new Error("Expected daily reminder send window to be open at and after 6:00 PM CST");
+            }
+            const before6pmRun = getNextDailyReminderRunTime(dec1_9amCst, null);
+            const before6pmParts = getCentralTimeParts(before6pmRun.nextRunDate);
+            if (before6pmRun.isDue || before6pmParts.day !== 1 || before6pmParts.hour !== 18 || before6pmParts.minute !== 0) {
+                throw new Error(`Expected next run before 6 PM CST to be today 18:00 CST (not due), got ${JSON.stringify(before6pmRun)}`);
+            }
+            const at6pmNoRun = getNextDailyReminderRunTime(dec1_6pmCst, null);
+            if (!at6pmNoRun.isDue) {
+                throw new Error(`Expected next run at 6 PM CST with no prior run to be due, got ${JSON.stringify(at6pmNoRun)}`);
+            }
+            const after6pmRanToday = getNextDailyReminderRunTime(
+                createCentralTimeDate(2026, 11, 1, 19, 0),
+                createCentralTimeDate(2026, 11, 1, 18, 5)
+            );
+            const after6pmParts = getCentralTimeParts(after6pmRanToday.nextRunDate);
+            if (after6pmRanToday.isDue || after6pmParts.day !== 2 || after6pmParts.hour !== 18 || after6pmParts.minute !== 0) {
+                throw new Error(`Expected next run after today's 6:05 PM CST sweep to be Dec 2 18:00 CST, got ${JSON.stringify(after6pmRanToday)}`);
             }
 
             // Q4 early renewal for Dec 31 active member must advance full extra year (2026 -> 2028, NOT 2027)
@@ -4186,46 +4294,50 @@ async function runTestSuite() {
     // SUITE 26: Annual Thanksgiving Recap Broadcast & Schedule Calculator
     // =========================================================================
     await assertTest("Suite 26: Annual Thanksgiving Recap Broadcast & Schedule Calculator", async () => {
-        // 1. Deterministic Thanksgiving & Saturday-before-Thanksgiving dates
+        // 1. Deterministic Thanksgiving & Saturday-before-Thanksgiving dates (6:00 PM CST)
         const tg2026 = getThanksgivingDate(2026);
         const sat2026 = getSaturdayBeforeThanksgiving(2026);
+        const sat2026Parts = getCentralTimeParts(sat2026);
         if (tg2026.getMonth() !== 10 || tg2026.getDate() !== 26 || tg2026.getDay() !== 4) {
             throw new Error(`Expected 2026 Thanksgiving to be Thu Nov 26, got ${tg2026.toDateString()}`);
         }
-        if (sat2026.getMonth() !== 10 || sat2026.getDate() !== 21 || sat2026.getDay() !== 6) {
-            throw new Error(`Expected 2026 Saturday before Thanksgiving to be Sat Nov 21, got ${sat2026.toDateString()}`);
+        if (sat2026Parts.year !== 2026 || sat2026Parts.month !== 11 || sat2026Parts.day !== 21 || sat2026Parts.hour !== 18 || sat2026Parts.minute !== 0) {
+            throw new Error(`Expected 2026 Saturday before Thanksgiving to be Sat Nov 21 at 18:00 CST, got ${JSON.stringify(sat2026Parts)}`);
         }
 
         const sat2027 = getSaturdayBeforeThanksgiving(2027);
-        if (sat2027.getMonth() !== 10 || sat2027.getDate() !== 20 || sat2027.getDay() !== 6) {
-            throw new Error(`Expected 2027 Saturday before Thanksgiving to be Sat Nov 20, got ${sat2027.toDateString()}`);
+        const sat2027Parts = getCentralTimeParts(sat2027);
+        if (sat2027Parts.year !== 2027 || sat2027Parts.month !== 11 || sat2027Parts.day !== 20 || sat2027Parts.hour !== 18 || sat2027Parts.minute !== 0) {
+            throw new Error(`Expected 2027 Saturday before Thanksgiving to be Sat Nov 20 at 18:00 CST, got ${JSON.stringify(sat2027Parts)}`);
         }
 
-        // 2. Dispatch window checks
-        if (isAnnualRecapWindow(new Date(2026, 10, 20, 12, 0, 0))) {
+        // 2. Dispatch window checks (6:00 PM CST Saturday through 11:59 PM CST Sunday)
+        if (isAnnualRecapWindow(createCentralTimeDate(2026, 10, 20, 18, 0))) {
             throw new Error("Friday before Thanksgiving should NOT be inside the dispatch window");
         }
-        if (isAnnualRecapWindow(new Date(2026, 10, 21, 8, 59, 0))) {
-            throw new Error("Saturday 8:59 AM should be before the 9:00 AM dispatch window");
+        if (isAnnualRecapWindow(createCentralTimeDate(2026, 10, 21, 17, 59))) {
+            throw new Error("Saturday 5:59 PM CST should be before the 6:00 PM CST dispatch window");
         }
-        if (!isAnnualRecapWindow(new Date(2026, 10, 21, 9, 0, 0))) {
-            throw new Error("Saturday 9:00 AM before Thanksgiving MUST be inside the dispatch window");
+        if (!isAnnualRecapWindow(createCentralTimeDate(2026, 10, 21, 18, 0))) {
+            throw new Error("Saturday 6:00 PM CST before Thanksgiving MUST be inside the dispatch window");
         }
-        if (!isAnnualRecapWindow(new Date(2026, 10, 22, 18, 0, 0))) {
+        if (!isAnnualRecapWindow(createCentralTimeDate(2026, 10, 22, 18, 0))) {
             throw new Error("Sunday weekend catch-up window MUST be inside the dispatch window");
         }
-        if (isAnnualRecapWindow(new Date(2026, 10, 23, 0, 1, 0))) {
-            throw new Error("Monday after the weekend window should NOT be inside the dispatch window");
+        if (isAnnualRecapWindow(createCentralTimeDate(2026, 10, 23, 0, 1))) {
+            throw new Error("Monday 12:01 AM CST after the weekend window should NOT be inside the dispatch window");
         }
 
         // 3. Next run date advances to next year once sent for current year
-        const nextBeforeSend = getNextAnnualRecapDate(new Date(2026, 10, 19, 14, 0, 0), null);
-        if (nextBeforeSend.getFullYear() !== 2026 || nextBeforeSend.getDate() !== 21) {
-            throw new Error(`Expected next run before 2026 send to be Nov 21, 2026; got ${nextBeforeSend.toDateString()}`);
+        const nextBeforeSend = getNextAnnualRecapDate(createCentralTimeDate(2026, 10, 19, 14, 0), null);
+        const nextBeforeParts = getCentralTimeParts(nextBeforeSend);
+        if (nextBeforeParts.year !== 2026 || nextBeforeParts.month !== 11 || nextBeforeParts.day !== 21 || nextBeforeParts.hour !== 18) {
+            throw new Error(`Expected next run before 2026 send to be Nov 21, 2026 18:00 CST; got ${JSON.stringify(nextBeforeParts)}`);
         }
-        const nextAfterSend = getNextAnnualRecapDate(new Date(2026, 10, 21, 10, 0, 0), 2026);
-        if (nextAfterSend.getFullYear() !== 2027 || nextAfterSend.getDate() !== 20) {
-            throw new Error(`Expected next run after 2026 send to be Nov 20, 2027; got ${nextAfterSend.toDateString()}`);
+        const nextAfterSend = getNextAnnualRecapDate(createCentralTimeDate(2026, 10, 21, 18, 30), 2026);
+        const nextAfterParts = getCentralTimeParts(nextAfterSend);
+        if (nextAfterParts.year !== 2027 || nextAfterParts.month !== 11 || nextAfterParts.day !== 20 || nextAfterParts.hour !== 18) {
+            throw new Error(`Expected next run after 2026 send to be Nov 20, 2027 18:00 CST; got ${JSON.stringify(nextAfterParts)}`);
         }
 
         // 4. Template variable hydration & HTML rendering
@@ -4526,7 +4638,7 @@ async function runTestSuite() {
                 }
 
                 // 5. Annual Thanksgiving recap scheduler runner must skip automatically on dev/beta (even during the active window)
-                const activeWindowDate = new Date(2026, 10, 21, 12, 0, 0); // Saturday before Thanksgiving 2026
+                const activeWindowDate = createCentralTimeDate(2026, 10, 21, 18, 0); // Saturday before Thanksgiving 2026 at 6:00 PM CST
                 const annualRes = await sendAnnualThanksgivingRecapInternal({ force: false, now: activeWindowDate });
                 if (!annualRes.success || !annualRes.skipped || annualRes.sent !== 0 || annualRes.queued !== 0) {
                     throw new Error(`Expected automatic annual recap skipped on ${branchChannel}, got: ${JSON.stringify(annualRes)}`);

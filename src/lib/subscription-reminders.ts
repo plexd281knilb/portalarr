@@ -8,6 +8,144 @@
 
 export const DEFAULT_YEARLY_REMINDER_DAYS = [60, 30, 14, 3, 1];
 export const DEFAULT_MONTHLY_REMINDER_DAYS = [7, 3, 1];
+export const AUTOMATED_REMINDER_TIMEZONE = "America/Chicago";
+export const AUTOMATED_REMINDER_SEND_HOUR_CENTRAL = 18;
+
+/**
+ * Extracts calendar and wall-clock components in US Central Time (America/Chicago).
+ */
+export function getCentralTimeParts(date: Date = new Date()): {
+    year: number;
+    month: number;
+    day: number;
+    hour: number;
+    minute: number;
+} {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: AUTOMATED_REMINDER_TIMEZONE,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+    }).formatToParts(date);
+
+    const map: Record<string, number> = {};
+    for (const p of parts) {
+        if (p.type !== "literal") {
+            map[p.type] = parseInt(p.value, 10);
+        }
+    }
+
+    return {
+        year: map.year,
+        month: map.month,
+        day: map.day,
+        hour: (map.hour ?? 0) % 24,
+        minute: map.minute ?? 0
+    };
+}
+
+/**
+ * Converts a US Central wall-clock date/time (year, 0-based monthIndex, day, hour, minute)
+ * into an exact UTC Date regardless of server timezone or DST.
+ */
+export function createCentralTimeDate(
+    year: number,
+    monthIndex: number,
+    day: number,
+    hour: number = AUTOMATED_REMINDER_SEND_HOUR_CENTRAL,
+    minute: number = 0
+): Date {
+    const targetUtcMs = Date.UTC(year, monthIndex, day, hour, minute, 0, 0);
+    let candidate = new Date(targetUtcMs + 6 * 60 * 60 * 1000);
+    for (let i = 0; i < 3; i++) {
+        const parts = getCentralTimeParts(candidate);
+        const actualUtcMs = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, 0, 0);
+        const diffMs = targetUtcMs - actualUtcMs;
+        if (diffMs === 0) break;
+        candidate = new Date(candidate.getTime() + diffMs);
+    }
+    return candidate;
+}
+
+/**
+ * Returns true once the daily 6:00 PM CST (America/Chicago 18:00) reminder window is open.
+ */
+export function isDailyReminderSendWindowOpen(now: Date = new Date()): boolean {
+    return getCentralTimeParts(now).hour >= AUTOMATED_REMINDER_SEND_HOUR_CENTRAL;
+}
+
+/**
+ * Computes the next scheduled 6:00 PM CST automated reminder sweep time and due status.
+ */
+export function getNextDailyReminderRunTime(
+    now: Date = new Date(),
+    lastRunAt?: Date | null
+): { nextRunDate: Date; isDue: boolean; relativeText: string } {
+    const centralNow = getCentralTimeParts(now);
+    const today6pm = createCentralTimeDate(
+        centralNow.year,
+        centralNow.month - 1,
+        centralNow.day,
+        AUTOMATED_REMINDER_SEND_HOUR_CENTRAL,
+        0
+    );
+
+    if (now.getTime() >= today6pm.getTime() && (!lastRunAt || lastRunAt.getTime() < today6pm.getTime())) {
+        return {
+            nextRunDate: today6pm,
+            isDue: true,
+            relativeText: "Due Now (6:00 PM CST window)"
+        };
+    }
+
+    const nextRunDate = now.getTime() < today6pm.getTime()
+        ? today6pm
+        : createCentralTimeDate(
+            centralNow.year,
+            centralNow.month - 1,
+            centralNow.day + 1,
+            AUTOMATED_REMINDER_SEND_HOUR_CENTRAL,
+            0
+        );
+
+    const diffMins = Math.max(1, Math.round((nextRunDate.getTime() - now.getTime()) / (60 * 1000)));
+    const hours = Math.floor(diffMins / 60);
+    const mins = diffMins % 60;
+    const relativeText = hours > 0
+        ? `in ${hours}h ${mins}m (6:00 PM CST)`
+        : `in ${mins}m (6:00 PM CST)`;
+
+    return {
+        nextRunDate,
+        isDue: false,
+        relativeText
+    };
+}
+
+/**
+ * Returns the whole-day calendar difference (toDate - fromDate) using local calendar dates
+ * so DST transitions and end-of-day (23:59:59.999) timestamps never shift day counts by +1.
+ */
+export function getCalendarDaysBetween(fromDate: Date, toDate: Date): number {
+    const fromUtc = Date.UTC(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
+    const toUtc = Date.UTC(toDate.getFullYear(), toDate.getMonth(), toDate.getDate());
+    return Math.round((toUtc - fromUtc) / (24 * 60 * 60 * 1000));
+}
+
+/**
+ * Returns calendar days remaining until expiryDate.
+ * If expiryDate has already elapsed (<= now), returns <= 0 even on the same calendar day.
+ */
+export function getSubscriptionDaysRemaining(expiryDate: Date, now: Date = new Date()): number {
+    const msRemaining = expiryDate.getTime() - now.getTime();
+    if (msRemaining <= 0) {
+        return Math.min(0, getCalendarDaysBetween(now, expiryDate));
+    }
+    return Math.max(1, getCalendarDaysBetween(now, expiryDate));
+}
 
 /**
  * Parses and normalizes a comma-separated string or array of days into a deduplicated,
@@ -115,8 +253,7 @@ export function isUserSubscriptionPaidForCycle(params: {
     }
 
     const expiryDate = new Date(user.subscriptionEndsAt);
-    const msRemaining = expiryDate.getTime() - now.getTime();
-    const daysRemaining = Math.ceil(msRemaining / (24 * 60 * 60 * 1000));
+    const daysRemaining = getSubscriptionDaysRemaining(expiryDate, now);
 
     if (daysRemaining <= 0) {
         return { isPaid: false, reason: "Subscription has expired." };
@@ -200,8 +337,7 @@ export function getNextRenewalReminderInfo(params: {
             return defaultNA("Trial account without expiration date", "Trial (No Expiry)");
         }
         const trialExpiry = new Date(user.trialEndsAt);
-        const msLeft = trialExpiry.getTime() - now.getTime();
-        const daysLeft = Math.ceil(msLeft / (24 * 60 * 60 * 1000));
+        const daysLeft = getSubscriptionDaysRemaining(trialExpiry, now);
 
         if (daysLeft <= 0) {
             return {
@@ -261,14 +397,14 @@ export function getNextRenewalReminderInfo(params: {
                 daysRemaining: daysLeft,
                 label: `Due Today (Trial expiring in ${daysLeft}d)`,
                 badgeText: `Due Today (${daysLeft}d left)`,
-                details: `Trial reminder due for dispatch today. Trial ends on ${formatDateDisplay(trialExpiry)}.`,
+                details: `Trial reminder due for dispatch today at 6:00 PM CST. Trial ends on ${formatDateDisplay(trialExpiry)}.`,
                 sentMilestones: [],
                 allMilestones: [3]
             };
         }
 
-        const reminderDate = new Date(trialExpiry.getTime() - 3 * 24 * 60 * 60 * 1000);
-        const daysUntil = Math.max(1, daysLeft - 3);
+        const reminderDate = subtractCalendarDays(trialExpiry, 3);
+        const daysUntil = Math.max(1, getCalendarDaysBetween(now, reminderDate));
 
         return {
             status: "scheduled",
@@ -292,8 +428,7 @@ export function getNextRenewalReminderInfo(params: {
     }
 
     const expiryDate = new Date(user.subscriptionEndsAt);
-    const msRemaining = expiryDate.getTime() - now.getTime();
-    const daysRemaining = Math.ceil(msRemaining / (24 * 60 * 60 * 1000));
+    const daysRemaining = getSubscriptionDaysRemaining(expiryDate, now);
 
     if (daysRemaining <= 0 || user.status === "EXPIRED") {
         return {
@@ -351,8 +486,8 @@ export function getNextRenewalReminderInfo(params: {
     if (paidCheck.isPaid) {
         // If paid through the future cycle beyond maxMilestone:
         if (daysRemaining > maxMilestone) {
-            const nextCycleFirstMilestoneDate = new Date(expiryDate.getTime() - maxMilestone * 24 * 60 * 60 * 1000);
-            const daysUntilNext = Math.ceil((nextCycleFirstMilestoneDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
+            const nextCycleFirstMilestoneDate = subtractCalendarDays(expiryDate, maxMilestone);
+            const daysUntilNext = Math.max(0, getCalendarDaysBetween(now, nextCycleFirstMilestoneDate));
 
             return {
                 status: "paid",
@@ -364,7 +499,7 @@ export function getNextRenewalReminderInfo(params: {
                 daysRemaining,
                 label: `Paid (Next reminder: ${formatDateDisplay(nextCycleFirstMilestoneDate)})`,
                 badgeText: "Paid / Up to Date",
-                details: `Subscription covered through ${formatDateDisplay(expiryDate)}. Next renewal cycle reminder scheduled for ${formatDateDisplay(nextCycleFirstMilestoneDate)} (${maxMilestone}d notice • in ${daysUntilNext} days).`,
+                details: `Subscription covered through ${formatDateDisplay(expiryDate)}. Next renewal cycle reminder scheduled for ${formatDateDisplay(nextCycleFirstMilestoneDate)} at 6:00 PM CST (${maxMilestone}d notice • ${formatInDaysPhrase(daysUntilNext)}).`,
                 sentMilestones,
                 allMilestones: milestones
             };
@@ -407,15 +542,15 @@ export function getNextRenewalReminderInfo(params: {
                     daysRemaining,
                     label: `Due Today (${formatMilestoneHumanLabel(m)} notice • ${daysRemaining}d left)`,
                     badgeText: `Due Today (${formatMilestoneHumanLabel(m)})`,
-                    details: `${formatMilestoneHumanLabel(m)} renewal reminder is due today (${daysRemaining} day(s) until renewal on ${formatDateDisplay(expiryDate)}).`,
+                    details: `${formatMilestoneHumanLabel(m)} renewal reminder is due today at 6:00 PM CST (${daysRemaining} day(s) until renewal on ${formatDateDisplay(expiryDate)}).`,
                     sentMilestones,
                     allMilestones: milestones
                 };
             } else {
                 // Current milestone bracket was already sent! Next reminder is the next lower milestone
                 if (nextLower > 0) {
-                    const daysToHit = daysRemaining - nextLower;
-                    const targetDate = new Date(expiryDate.getTime() - nextLower * 24 * 60 * 60 * 1000);
+                    const targetDate = subtractCalendarDays(expiryDate, nextLower);
+                    const daysToHit = Math.max(1, getCalendarDaysBetween(now, targetDate));
                     return {
                         status: "scheduled",
                         isPaid: false,
@@ -426,7 +561,7 @@ export function getNextRenewalReminderInfo(params: {
                         daysRemaining,
                         label: `${formatDateDisplay(targetDate)} (${formatMilestoneHumanLabel(nextLower)} notice • in ${daysToHit}d)`,
                         badgeText: `${formatDateShort(targetDate)} (${formatMilestoneHumanLabel(nextLower)})`,
-                        details: `Advance renewal reminder (${formatMilestoneHumanLabel(nextLower)}) scheduled for ${formatDateDisplay(targetDate)} (${daysToHit} days from now).`,
+                        details: `Advance renewal reminder (${formatMilestoneHumanLabel(nextLower)}) scheduled for ${formatDateDisplay(targetDate)} (${formatDaysCount(daysToHit)} from now).`,
                         sentMilestones,
                         allMilestones: milestones
                     };
@@ -454,8 +589,8 @@ export function getNextRenewalReminderInfo(params: {
     // If daysRemaining > max configured milestone (e.g. daysRemaining = 90 > 60):
     if (milestones.length > 0 && daysRemaining > milestones[0]) {
         const firstMilestone = milestones[0];
-        const daysToHit = daysRemaining - firstMilestone;
-        const targetDate = new Date(expiryDate.getTime() - firstMilestone * 24 * 60 * 60 * 1000);
+        const targetDate = subtractCalendarDays(expiryDate, firstMilestone);
+        const daysToHit = Math.max(1, getCalendarDaysBetween(now, targetDate));
         return {
             status: "scheduled",
             isPaid: false,
@@ -466,7 +601,7 @@ export function getNextRenewalReminderInfo(params: {
             daysRemaining,
             label: `${formatDateDisplay(targetDate)} (${formatMilestoneHumanLabel(firstMilestone)} notice • in ${daysToHit}d)`,
             badgeText: `${formatDateShort(targetDate)} (${formatMilestoneHumanLabel(firstMilestone)})`,
-            details: `Advance renewal reminder (${formatMilestoneHumanLabel(firstMilestone)}) scheduled for ${formatDateDisplay(targetDate)} (${daysToHit} days from now).`,
+            details: `Advance renewal reminder (${formatMilestoneHumanLabel(firstMilestone)}) scheduled for ${formatDateDisplay(targetDate)} (${formatDaysCount(daysToHit)} from now).`,
             sentMilestones,
             allMilestones: milestones
         };
@@ -531,6 +666,20 @@ function formatDateDisplay(d: Date): string {
         day: "numeric",
         year: "numeric"
     }).format(d);
+}
+
+function subtractCalendarDays(date: Date, days: number): Date {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() - days);
+}
+
+function formatInDaysPhrase(days: number): string {
+    if (days <= 0) return "today";
+    if (days === 1) return "in 1 day";
+    return `in ${days} days`;
+}
+
+function formatDaysCount(days: number): string {
+    return days === 1 ? "1 day" : `${days} days`;
 }
 
 function formatDateShort(d: Date): string {
