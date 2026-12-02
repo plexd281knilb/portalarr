@@ -207,12 +207,45 @@ export function extractAmount(text: string): number | null {
     return null;
 }
 
+function htmlToPlainText(html: string): string {
+    if (!html) return "";
+    return html
+        .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+        .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+        .replace(/<!--[\s\S]*?-->/g, " ")
+        .replace(/<\s*(?:br\s*\/?|\/(?:p|div|tr|h[1-6]|li))\s*>/gi, "\n")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&amp;/gi, "&")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&quot;/gi, "\"")
+        .replace(/&#39;/gi, "'")
+        .replace(/[ \t]+/g, " ")
+        .replace(/ *\n */g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
+function extractEmailBodyText(parsed: ParsedMail): { text: string; html: string } {
+    const html = typeof parsed.html === "string" ? parsed.html : "";
+    const trimmedPlain = (parsed.text || "").trim();
+    const text = trimmedPlain.length > 0 ? trimmedPlain : htmlToPlainText(html);
+    return { text, html };
+}
+
+function formatPayerDisplay(senderName?: string | null, senderHandle?: string | null): string {
+    const cleanName = (senderName || "").trim() || "Unknown";
+    const cleanHandle = (senderHandle || "").trim();
+    return cleanHandle ? `${cleanName} (${cleanHandle})` : cleanName;
+}
+
 /**
  * Extract payment details from Venmo notification emails
  */
 export function parseVenmoEmail(parsed: ParsedMail, uid: string): ScrapedPayment | null {
     const subject = parsed.subject || "";
-    const text = parsed.text || parsed.html || "";
+    const { text, html } = extractEmailBodyText(parsed);
     const fromAddress = parsed.from?.text || "";
 
     // 1. Must be from Venmo or mention Venmo
@@ -258,17 +291,23 @@ export function parseVenmoEmail(parsed: ParsedMail, uid: string): ScrapedPayment
     if (subjectNoteMatch && subjectNoteMatch[1]) {
         note = subjectNoteMatch[1].trim();
     } else {
-        // From body: "Note: Plex" or "Note\n..." or "Message: ..." or "For: ..."
-        const bodyNoteMatch = text.match(/(?:Note|Message|For):\s*([^\r\n]+)/i);
-        if (bodyNoteMatch && bodyNoteMatch[1]) {
-            note = bodyNoteMatch[1].trim();
+        const htmlNoteMatch = html.match(/<p[^>]*class=["'][^"']*transaction-note[^"']*["'][^>]*>([\s\S]*?)<\/p>/i);
+        if (htmlNoteMatch && htmlNoteMatch[1]) {
+            note = htmlToPlainText(htmlNoteMatch[1]);
+        }
+        if (!note) {
+            // From body: "Note: Plex" or "Note\n..." or "Message: ..." or "For: ..."
+            const bodyNoteMatch = text.match(/(?:Note|Message|For):\s*([^\r\n]+)/i);
+            if (bodyNoteMatch && bodyNoteMatch[1]) {
+                note = bodyNoteMatch[1].trim();
+            }
         }
     }
 
-    // Handle extraction (e.g. @jamesonb) - exclude "Sent to @myhandle"
+    // Handle extraction (e.g. @jamesonb) - exclude "Sent to @myhandle" and email domains
     let senderHandle = "";
     const cleanTextWithoutSentTo = text.replace(/sent to[\s\n\r]*@[a-zA-Z0-9_-]+/gi, "");
-    const handleMatch = cleanTextWithoutSentTo.match(/@([a-zA-Z0-9_-]{3,30})/);
+    const handleMatch = cleanTextWithoutSentTo.match(/(?:^|[\s(>])@([a-zA-Z0-9_-]{3,30})(?!\.[a-zA-Z]{2,})/);
     if (handleMatch && handleMatch[1]) {
         senderHandle = `@${handleMatch[1]}`;
     }
@@ -276,6 +315,7 @@ export function parseVenmoEmail(parsed: ParsedMail, uid: string): ScrapedPayment
     // Transaction ID
     let externalTxId = "";
     const txMatch = text.match(/(?:Transaction ID|Payment ID|Story ID)[\s:\r\n]+([0-9a-zA-Z_-]{8,})/i) || 
+                    html.match(/venmo\.com\/story\/([0-9a-zA-Z_-]+)/i) ||
                     text.match(/venmo\.com\/story\/([0-9a-zA-Z_-]+)/i);
     if (txMatch && txMatch[1]) {
         externalTxId = txMatch[1].trim();
@@ -303,7 +343,7 @@ export function parseVenmoEmail(parsed: ParsedMail, uid: string): ScrapedPayment
  */
 function parsePayPalEmail(parsed: ParsedMail, uid: string): ScrapedPayment | null {
     const subject = parsed.subject || "";
-    const text = parsed.text || parsed.html || "";
+    const { text } = extractEmailBodyText(parsed);
     const fromAddress = parsed.from?.text || "";
 
     const isPayPal = fromAddress.toLowerCase().includes("paypal.com") || 
@@ -389,7 +429,7 @@ function parsePayPalEmail(parsed: ParsedMail, uid: string): ScrapedPayment | nul
  */
 function parseZelleEmail(parsed: ParsedMail, uid: string): ScrapedPayment | null {
     const subject = parsed.subject || "";
-    const text = parsed.text || parsed.html || "";
+    const { text } = extractEmailBodyText(parsed);
     const fromAddress = parsed.from?.text || "";
 
     // Reject noise, store purchases, debit card transactions, class action notices, dividend notices
@@ -483,7 +523,7 @@ function parseZelleEmail(parsed: ParsedMail, uid: string): ScrapedPayment | null
  */
 export function parseCashAppEmail(parsed: ParsedMail, uid: string): ScrapedPayment | null {
     const subject = parsed.subject || "";
-    const text = parsed.text || parsed.html || "";
+    const { text } = extractEmailBodyText(parsed);
     const fromAddress = parsed.from?.text || "";
 
     if (isDisallowedSubjectOrBody(subject, text)) return null;
@@ -1140,6 +1180,7 @@ export async function applySubscriptionForPayment(user: any, payment: ScrapedPay
                         provider: payment.provider,
                         senderName: payment.senderName || "Unknown",
                         senderHandle: payment.senderHandle || "",
+                        payerDisplay: formatPayerDisplay(payment.senderName, payment.senderHandle),
                         matchedUser: user.username,
                         periodGranted: `${periodGrantedText} (Remaining Credit: $${thresholdResult.newAccountCredit.toFixed(2)})`,
                         note: payment.note || "None",
@@ -1261,6 +1302,7 @@ export async function applySubscriptionForPayment(user: any, payment: ScrapedPay
                         provider: payment.provider,
                         senderName: payment.senderName || "Unknown",
                         senderHandle: payment.senderHandle || "",
+                        payerDisplay: formatPayerDisplay(payment.senderName, payment.senderHandle),
                         matchedUser: user.username,
                         periodGranted: `[UNDERPAYMENT] Credited $${payment.amount.toFixed(2)} to balance ($${thresholdResult.newAccountCredit.toFixed(2)} total). Shortfall: $${shortfall.toFixed(2)} for ${planType}.`,
                         note: payment.note || "None",

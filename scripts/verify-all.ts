@@ -1323,6 +1323,62 @@ async function runTestSuite() {
                 throw new Error("Expected monthly renewal reminder to use Payment Note / Memo");
             }
 
+            const renderedPaymentReceipt = await renderEmailTemplate("payment_received", {
+                username: "krismo4",
+                amount: "$180.00",
+                provider: "VENMO",
+                paymentDate: "Dec 2, 2026",
+                periodGranted: "1 Year (Active until Jan 1, 2028)",
+                validUntil: "January 1, 2028",
+                transactionId: "VENMO-76260-180"
+            });
+            if (renderedPaymentReceipt.html.includes("Your Full Membership Perks")) {
+                throw new Error("Expected payment_received email to omit Your Full Membership Perks section");
+            }
+
+            // 8f3. Multipart Venmo HTML email extracts note & numeric Transaction ID cleanly without CSS @media handles or "Name ()"
+            const parsedHtmlVenmo = parseVenmoEmail({
+                from: { text: "Venmo <venmo@venmo.com>" },
+                subject: "Kris Moulton paid you $180.00",
+                text: "\n",
+                html: `<style>@media screen and (max-width:596px){body{color:#2f3033}}</style><div><p class="text-center">Kris Moulton paid you</p><div>$180.00</div><p class="transaction-note secondary-text">Krismo4</p><a href="https://venmo.com/story/4743507631896969298">See transaction</a><h3>Transaction ID</h3><p class="transaction-value">4743507630655307163</p><h3>Sent to</h3><p class="transaction-value"> @dominic-juliano </p></div>`,
+                date: new Date("2026-12-02T19:02:55Z")
+            } as any, "76260");
+            if (
+                !parsedHtmlVenmo ||
+                parsedHtmlVenmo.note !== "Krismo4" ||
+                parsedHtmlVenmo.externalTxId !== "4743507630655307163" ||
+                parsedHtmlVenmo.senderName !== "Kris Moulton" ||
+                parsedHtmlVenmo.senderHandle !== "" ||
+                parsedHtmlVenmo.amount !== 180
+            ) {
+                throw new Error(`Expected Venmo HTML parser to extract note=Krismo4 & numeric txId, got: ${JSON.stringify(parsedHtmlVenmo)}`);
+            }
+
+            const renderedAdminPayAlert = await renderEmailTemplate("admin_payment_received", {
+                amount: "$180.00",
+                provider: "VENMO",
+                senderName: "Kris Moulton",
+                senderHandle: "",
+                payerDisplay: "Kris Moulton",
+                matchedUser: "krismo4",
+                periodGranted: "1 Year (Active until Jan 1, 2028)",
+                note: "Krismo4",
+                accessUrl: "https://portal.example.com/settings/access"
+            });
+            if (
+                renderedAdminPayAlert.html.includes("Kris Moulton ()") ||
+                !renderedAdminPayAlert.html.includes("Kris Moulton") ||
+                !renderedAdminPayAlert.html.includes("Krismo4")
+            ) {
+                throw new Error("Expected admin_payment_received to omit empty () when handle is missing and show note");
+            }
+
+            const adminApprovalSrc = fsMod.readFileSync(pathMod.join(process.cwd(), "src", "lib", "admin-approvals.ts"), "utf-8");
+            if (adminApprovalSrc.includes('text: "Open Approval Queue"')) {
+                throw new Error("admin-approvals.ts must not inject a duplicate Open Approval Queue actionButton");
+            }
+
             // 8g. Live DB end-to-end: (i) Monthly->Yearly switch with $165 credit + 1 referral, (ii) auto-conversion on payment, (iii) creditUserReferralAction monthly extension
             const prevTestUidRef = process.env.PORTALARR_TEST_USER_ID;
             const refSuffix = Date.now();

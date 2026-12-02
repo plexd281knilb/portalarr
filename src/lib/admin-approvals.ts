@@ -155,12 +155,6 @@ export async function notifyAdminsOnPendingApproval(approval: {
                         details: approval.description || "No additional parameters",
                         approvalsUrl,
                         appUrl
-                    }, {
-                        actionButton: {
-                            text: "Open Approval Queue",
-                            url: approvalsUrl,
-                            color: "#0284c7"
-                        }
                     });
 
                     await transporter.sendMail({
