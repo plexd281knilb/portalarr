@@ -133,7 +133,10 @@ const nextConfig: NextConfig = {
     },
   },
   
-  turbopack: {}, 
+  turbopack: {},
+  typescript: {
+    ignoreBuildErrors: process.env.SKIP_NEXT_TYPECHECK === "1",
+  }, 
   
   webpack: (config, context) => {
     config.watchOptions = {

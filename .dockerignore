@@ -15,3 +15,6 @@ GEMINI.md
 *.db-journal
 *.db-wal
 *.tsbuildinfo
+.eslintcache
+scripts
+scratch

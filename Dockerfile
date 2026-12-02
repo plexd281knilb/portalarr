@@ -39,7 +39,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 # Build the application with persistent Next.js/Turbopack compiler cache (clean any ephemeral build-time SQLite files)
 RUN --mount=type=cache,target=/app/.next/cache \
-    npm run build && rm -f /app/prisma/dev.db*
+    npx next typegen && npx tsc --noEmit --tsBuildInfoFile /app/.next/cache/tsconfig.tsbuildinfo && SKIP_NEXT_TYPECHECK=1 npm run build && rm -f /app/prisma/dev.db*
 
 # 3. Production image (heavy OS packages & global Prisma CLI placed BEFORE volatile git args so they are 100% cached!)
 FROM ${BASE_IMAGE} AS runner
@@ -51,7 +51,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # CRITICAL: Install libraries required for Prisma engines, Calibre for EPUB sanitation, Font packages for Kometa poster overlay rendering, and ffmpeg/yt-dlp for placeholder trailers
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update && apt-get install -y openssl sqlite3 calibre bash ffmpeg curl python3 gosu fontconfig fonts-dejavu-core fonts-liberation fonts-freefont-ttf && \
+    apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl sqlite3 calibre bash ffmpeg curl python3 gosu fontconfig fonts-dejavu-core fonts-liberation fonts-freefont-ttf && \
     curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && \
     chmod a+rx /usr/local/bin/yt-dlp
 
