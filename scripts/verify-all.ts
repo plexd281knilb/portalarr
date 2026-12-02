@@ -30,6 +30,8 @@ import { executeScript, abortActiveScriptRun } from "../src/lib/scripts/script-r
 import { DISCORD_ROLES_BLUEPRINT, DISCORD_SERVER_BLUEPRINT, resolveOrProvisionStatusChannel, updateDiscordLiveStatus } from "../src/lib/discord/discord-bot";
 import { computeExpectedDiscordRole, findBestMatch } from "../src/lib/discord/discord-role-sync";
 import { getBuildTelemetry } from "../src/lib/version";
+import { lookupRenderedEmailMetadata } from "../src/lib/email-templates";
+import { restageApprovalEmail } from "../src/lib/email-restage";
 import {
     getThanksgivingDate,
     getSaturdayBeforeThanksgiving,
@@ -1332,8 +1334,174 @@ async function runTestSuite() {
                 validUntil: "January 1, 2028",
                 transactionId: "VENMO-76260-180"
             });
-            if (renderedPaymentReceipt.html.includes("Your Full Membership Perks")) {
-                throw new Error("Expected payment_received email to omit Your Full Membership Perks section");
+            if (
+                !renderedPaymentReceipt.html.includes("Your Full Membership Perks:") ||
+                !renderedPaymentReceipt.html.includes("Unlimited Streaming:") ||
+                !renderedPaymentReceipt.html.includes("Digital Ebook & Audiobook Library:")
+            ) {
+                throw new Error("Expected payment_received email to include streamlined 2-item Your Full Membership Perks section");
+            }
+            if (
+                renderedPaymentReceipt.html.includes("Dedicated Kids & Living Room Profiles") ||
+                renderedPaymentReceipt.html.includes("Priority Bandwidth") ||
+                renderedPaymentReceipt.html.includes("Referral Rewards:")
+            ) {
+                throw new Error("Expected payment_received email to omit removed membership perk items");
+            }
+
+            // 8f2b. Re-render & Restage Email regression checks (render metadata cache, legacy pending payment_received, rejected restage, legacy admin_payment_received)
+            const capturedReceiptMeta = lookupRenderedEmailMetadata(
+                "payment_received",
+                renderedPaymentReceipt.subject,
+                renderedPaymentReceipt.html
+            );
+            if (
+                !capturedReceiptMeta ||
+                capturedReceiptMeta.variables.username !== "krismo4" ||
+                capturedReceiptMeta.variables.transactionId !== "VENMO-76260-180"
+            ) {
+                throw new Error("Expected lookupRenderedEmailMetadata to retain template variables for rendered payment_received email");
+            }
+
+            const restageTempIds: string[] = [];
+            try {
+                const legacyPaymentHtml = `
+                    <h2>Payment Received</h2>
+                    <p>Hi <strong>krismo4</strong>,</p>
+                    <div><table>
+                        <tr class="recap-kv-row"><td class="recap-kv-label">Amount Received:</td><td class="recap-kv-value">$180.00</td></tr>
+                        <tr class="recap-kv-row"><td class="recap-kv-label">Payment Method:</td><td class="recap-kv-value">VENMO</td></tr>
+                        <tr class="recap-kv-row"><td class="recap-kv-label">Date Received:</td><td class="recap-kv-value">Dec 2, 2026</td></tr>
+                        <tr class="recap-kv-row"><td class="recap-kv-label">Period Granted:</td><td class="recap-kv-value">1 Year (Active until Jan 1, 2028)</td></tr>
+                        <tr class="recap-kv-row"><td class="recap-kv-label">Active Until:</td><td class="recap-kv-value">January 1, 2028</td></tr>
+                        <tr class="recap-kv-row"><td class="recap-kv-label">Transaction Ref:</td><td class="recap-kv-value">VENMO-76260-180</td></tr>
+                    </table></div>
+                    <h3>Your Full Membership Perks:</h3>
+                    <ul>
+                        <li>🎬 <strong>Unlimited Streaming:</strong> Original Studio Quality (4K HDR, Dolby Atmos with zero quality loss).</li>
+                        <li>🧒 <strong>Dedicated Kids &amp; Living Room Profiles (Coming Soon):</strong> Child-safe accounts with custom PIN protection.</li>
+                        <li>📚 <strong>Digital Ebook &amp; Audiobook Library:</strong> In-browser Kindle Paperwhite mode, Plex audiobooks, &amp; Send-to-Kindle.</li>
+                        <li>⚡ <strong>Priority Bandwidth:</strong> High-priority dedicated streaming allocation for smooth playback anywhere.</li>
+                        <li>🎁 <strong>Referral Rewards:</strong> Earn +1 free month ($15 off annual renewals) for every friend you refer to the server!</li>
+                    </ul>
+                `;
+                const legacyPending = await prisma.adminApproval.create({
+                    data: {
+                        type: "EMAIL",
+                        status: "PENDING",
+                        title: "Email: Payment Received & Membership Confirmed ($180.00)",
+                        description: "To: krismo4@example.com",
+                        targetUser: "krismo4",
+                        targetEmail: "krismo4@example.com",
+                        payload: JSON.stringify({
+                            to: "krismo4@example.com",
+                            subject: "Payment Received & Membership Confirmed ($180.00)",
+                            html: legacyPaymentHtml,
+                            templateId: "payment_received",
+                            targetUser: "krismo4",
+                        }),
+                    },
+                });
+                restageTempIds.push(legacyPending.id);
+
+                const resLegacyPending = await restageApprovalEmail(legacyPending.id, "verify_admin");
+                if (!resLegacyPending.success || resLegacyPending.mode !== "UPDATED_PENDING" || !resLegacyPending.approval) {
+                    throw new Error(`Expected UPDATED_PENDING on legacy payment_received restage, got: ${resLegacyPending.error}`);
+                }
+                const updatedPayload1 = JSON.parse(resLegacyPending.approval.payload);
+                if (
+                    !updatedPayload1.html.includes("Your Full Membership Perks:") ||
+                    !updatedPayload1.html.includes("Unlimited Streaming:") ||
+                    !updatedPayload1.html.includes("Digital Ebook & Audiobook Library:") ||
+                    updatedPayload1.html.includes("Dedicated Kids & Living Room Profiles") ||
+                    updatedPayload1.html.includes("Priority Bandwidth") ||
+                    updatedPayload1.html.includes("Referral Rewards:") ||
+                    !updatedPayload1.html.includes("krismo4") ||
+                    !updatedPayload1.html.includes("$180.00") ||
+                    !updatedPayload1.html.includes("VENMO-76260-180") ||
+                    !updatedPayload1.templateVariables ||
+                    updatedPayload1.templateVariables.transactionId !== "VENMO-76260-180"
+                ) {
+                    throw new Error("Re-rendered legacy PENDING payment_received email failed content or persisted templateVariables checks");
+                }
+
+                const rejectedRow = await prisma.adminApproval.create({
+                    data: {
+                        type: "EMAIL",
+                        status: "REJECTED",
+                        title: "Email: Payment Received & Membership Confirmed ($180.00)",
+                        description: "To: krismo4@example.com",
+                        targetUser: "krismo4",
+                        targetEmail: "krismo4@example.com",
+                        payload: JSON.stringify({
+                            to: "krismo4@example.com",
+                            subject: "Payment Received & Membership Confirmed ($180.00)",
+                            html: legacyPaymentHtml,
+                            templateId: "payment_received",
+                            targetUser: "krismo4",
+                        }),
+                    },
+                });
+                restageTempIds.push(rejectedRow.id);
+
+                const resRejectedRestage = await restageApprovalEmail(rejectedRow.id, "verify_admin");
+                if (
+                    !resRejectedRestage.success ||
+                    resRejectedRestage.mode !== "RESTAGED_NEW" ||
+                    !resRejectedRestage.approval ||
+                    resRejectedRestage.approval.id === rejectedRow.id ||
+                    resRejectedRestage.approval.status !== "PENDING"
+                ) {
+                    throw new Error(`Expected RESTAGED_NEW PENDING copy from REJECTED email, got: ${resRejectedRestage.error}`);
+                }
+                restageTempIds.push(resRejectedRestage.approval.id);
+                const originalRejectedAfter = await prisma.adminApproval.findUnique({ where: { id: rejectedRow.id } });
+                if (originalRejectedAfter?.status !== "REJECTED") {
+                    throw new Error("Expected original REJECTED approval row to retain status=REJECTED");
+                }
+
+                const legacyAdminHtml = `
+                    <h2>Incoming Payment Received</h2>
+                    <table>
+                        <tr class="recap-kv-row"><td>Amount:</td><td>$180.00</td></tr>
+                        <tr class="recap-kv-row"><td>Provider:</td><td>VENMO</td></tr>
+                        <tr class="recap-kv-row"><td>Payer:</td><td>Kris Moulton ()</td></tr>
+                        <tr class="recap-kv-row"><td>Matched User:</td><td>krismo4</td></tr>
+                        <tr class="recap-kv-row"><td>Period Granted:</td><td>1 Year (Active until Jan 1, 2028) (Remaining Credit: $0.00)</td></tr>
+                        <tr class="recap-kv-row"><td>Memo / Note:</td><td>None</td></tr>
+                    </table>
+                `;
+                const legacyAdminPending = await prisma.adminApproval.create({
+                    data: {
+                        type: "EMAIL",
+                        status: "PENDING",
+                        title: "Email: Payment Received: $180.00 via VENMO (krismo4)",
+                        description: "To: admin@example.com",
+                        targetUser: "admin",
+                        targetEmail: "admin@example.com",
+                        payload: JSON.stringify({
+                            to: ["admin@example.com"],
+                            subject: "Payment Received: $180.00 via VENMO (krismo4)",
+                            html: legacyAdminHtml,
+                            templateId: "admin_payment_received",
+                            targetUser: "admin",
+                        }),
+                    },
+                });
+                restageTempIds.push(legacyAdminPending.id);
+
+                const resAdminRestage = await restageApprovalEmail(legacyAdminPending.id, "verify_admin");
+                if (!resAdminRestage.success || resAdminRestage.mode !== "UPDATED_PENDING" || !resAdminRestage.approval) {
+                    throw new Error(`Expected UPDATED_PENDING on legacy admin_payment_received, got: ${resAdminRestage.error}`);
+                }
+                const updatedAdminPayload = JSON.parse(resAdminRestage.approval.payload);
+                if (!updatedAdminPayload.html.includes("Kris Moulton") || updatedAdminPayload.html.includes("Kris Moulton ()")) {
+                    throw new Error("Expected legacy admin_payment_received restage to strip trailing () from payerDisplay");
+                }
+            } finally {
+                if (restageTempIds.length > 0) {
+                    await prisma.adminApproval.deleteMany({ where: { id: { in: restageTempIds } } }).catch(() => {});
+                }
             }
 
             // 8f3. Multipart Venmo HTML email extracts note & numeric Transaction ID cleanly without CSS @media handles or "Name ()"

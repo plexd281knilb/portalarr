@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { getAppUrl } from "@/lib/app-url";
 import { decryptData } from "@/lib/encryption";
@@ -841,6 +842,12 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     </table>
 </div>
 
+<h3 style="color: #0f172a; margin: 20px 0 8px 0;">Your Full Membership Perks:</h3>
+<ul style="line-height: 1.7; padding-left: 20px; font-size: 14px; color: #334155;">
+    <li>🎬 <strong>Unlimited Streaming:</strong> Original Studio Quality (4K HDR, Dolby Atmos with zero quality loss).</li>
+    <li>📚 <strong>Digital Ebook & Audiobook Library:</strong> In-browser Kindle Paperwhite mode, Plex audiobooks, & Send-to-Kindle.</li>
+</ul>
+
 <div style="text-align: center; margin: 28px 0;">
     <a href="{appUrl}" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Open DomsHomeLab Dashboard</a>
 </div>
@@ -1658,6 +1665,30 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     }
 ];
 
+export interface RenderedEmailMetadata {
+    variables: Record<string, string>;
+    options?: {
+        wrapInLayout?: boolean;
+        actionButton?: { text: string; url: string; color?: string };
+    };
+}
+
+const MAX_RENDERED_EMAIL_METADATA_ENTRIES = 200;
+const RECENT_RENDERED_EMAIL_METADATA = new Map<string, RenderedEmailMetadata>();
+
+function getRenderedEmailCacheKey(templateId: string, subject: string, html: string): string {
+    return crypto.createHash("sha256").update(`${templateId}\0${subject}\0${html}`).digest("hex");
+}
+
+export function lookupRenderedEmailMetadata(
+    templateId: string,
+    subject: string,
+    html: string
+): RenderedEmailMetadata | undefined {
+    if (!templateId) return undefined;
+    return RECENT_RENDERED_EMAIL_METADATA.get(getRenderedEmailCacheKey(templateId, subject, html));
+}
+
 export function getDefaultEmailTemplate(id: string): EmailTemplateDefinition | undefined {
     return DEFAULT_EMAIL_TEMPLATES.find(t => t.id === id);
 }
@@ -1723,6 +1754,22 @@ export async function renderEmailTemplate(
               actionButton: options?.actionButton
           })
         : body;
+
+    const cacheKey = getRenderedEmailCacheKey(templateId, subject, finalHtml);
+    if (RECENT_RENDERED_EMAIL_METADATA.has(cacheKey)) {
+        RECENT_RENDERED_EMAIL_METADATA.delete(cacheKey);
+    } else if (RECENT_RENDERED_EMAIL_METADATA.size >= MAX_RENDERED_EMAIL_METADATA_ENTRIES) {
+        const oldestKey = RECENT_RENDERED_EMAIL_METADATA.keys().next().value;
+        if (oldestKey) {
+            RECENT_RENDERED_EMAIL_METADATA.delete(oldestKey);
+        }
+    }
+    RECENT_RENDERED_EMAIL_METADATA.set(cacheKey, {
+        variables: allVars,
+        options: options
+            ? { wrapInLayout: options.wrapInLayout, actionButton: options.actionButton }
+            : undefined,
+    });
 
     return { subject, html: finalHtml };
 }
