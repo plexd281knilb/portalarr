@@ -1255,6 +1255,74 @@ async function runTestSuite() {
                 throw new Error(`Expected clean bonus-month summary & delay to Feb 1 2027, got summary=${bonusOnlySummary.reminderNoticeText} label=${bonusDiscountStr}`);
             }
 
+            // 8f2. Renewal reminder email omits Referral Rewards Earned / Net Amount Due when no credit is active & uses Payment Note / Memo
+            const { buildReferralCreditEmailRows } = await import("../src/lib/referral-rewards");
+            const { renderEmailTemplate } = await import("../src/lib/email-templates");
+            const noCreditSummary = calculateUserRenewalSummary({
+                user: { username: "blackjord", status: "APPROVED", subscriptionEndsAt: new Date(2026, 11, 31, 23, 59, 59), referrals: [] },
+                yearlyPrice: 180,
+                monthlyPrice: 17.5
+            });
+            const noCreditRows = buildReferralCreditEmailRows(noCreditSummary, "$180.00");
+            if (noCreditRows !== "") {
+                throw new Error(`Expected empty referral rows when no credits exist, got: ${noCreditRows}`);
+            }
+            const renderedNoCreditYearly = await renderEmailTemplate("subscription_renewal_reminder_yearly", {
+                username: "blackjord",
+                daysRemaining: "30",
+                renewalDate: "December 31, 2026",
+                basePrice: "$180.00 / year",
+                referralDiscountText: formatReferralDiscountText(noCreditSummary),
+                amountDue: "$180.00",
+                referralCreditRows: noCreditRows,
+                monthlyAlternativeText: "$17.50/month starting December 31, 2026",
+                referralNoticeDetails: noCreditSummary.reminderNoticeText,
+                paymentMemo: "blackjord",
+                billingUrl: "https://portal.example.com/profile"
+            });
+            if (
+                renderedNoCreditYearly.html.includes("Referral Rewards Earned") ||
+                renderedNoCreditYearly.html.includes("No active referral credits") ||
+                renderedNoCreditYearly.html.includes("Net Amount Due") ||
+                renderedNoCreditYearly.html.includes("Reconciliation Memo") ||
+                !renderedNoCreditYearly.html.includes("Payment Note / Memo:")
+            ) {
+                throw new Error("Expected yearly renewal notice without referral credits to omit empty referral/net-due rows and use Payment Note / Memo");
+            }
+            const withCreditRows = buildReferralCreditEmailRows(bonusOnlySummary, "$165.00");
+            const renderedWithCreditYearly = await renderEmailTemplate("subscription_renewal_reminder_yearly", {
+                username: "bonus_only",
+                daysRemaining: "30",
+                renewalDate: "December 31, 2026",
+                basePrice: "$180.00 / year",
+                referralDiscountText: bonusDiscountStr,
+                amountDue: "$165.00",
+                referralCreditRows: withCreditRows,
+                monthlyAlternativeText: "$17.50/month starting February 1, 2027",
+                referralNoticeDetails: bonusOnlySummary.reminderNoticeText,
+                paymentMemo: "bonus_only",
+                billingUrl: "https://portal.example.com/profile"
+            });
+            if (
+                !renderedWithCreditYearly.html.includes("Referral Rewards Earned:") ||
+                !renderedWithCreditYearly.html.includes("Net Amount Due:") ||
+                !renderedWithCreditYearly.html.includes("$165.00")
+            ) {
+                throw new Error("Expected yearly renewal notice with active referral credits to show Referral Rewards Earned & Net Amount Due");
+            }
+            const renderedMonthlyReminder = await renderEmailTemplate("subscription_renewal_reminder_monthly", {
+                username: "blackjord",
+                daysRemaining: "3",
+                renewalDate: "December 31, 2026",
+                basePrice: "$17.50 / month",
+                amountDue: "$17.50",
+                paymentMemo: "blackjord",
+                billingUrl: "https://portal.example.com/profile"
+            });
+            if (renderedMonthlyReminder.html.includes("Reconciliation Memo") || !renderedMonthlyReminder.html.includes("Payment Note / Memo:")) {
+                throw new Error("Expected monthly renewal reminder to use Payment Note / Memo");
+            }
+
             // 8g. Live DB end-to-end: (i) Monthly->Yearly switch with $165 credit + 1 referral, (ii) auto-conversion on payment, (iii) creditUserReferralAction monthly extension
             const prevTestUidRef = process.env.PORTALARR_TEST_USER_ID;
             const refSuffix = Date.now();
@@ -2721,6 +2789,41 @@ async function runTestSuite() {
         const serverQuery = await askAiServerMaster("what servers are online?", [], testAdmin);
         if (!serverQuery || !serverQuery.success || !serverQuery.answer) {
             throw new Error(`Expected server status response, got: ${JSON.stringify(serverQuery)}`);
+        }
+
+        const ebookHowTo = await askAiServerMaster("how do the ebooks work?", [], testUser);
+        if (
+            !ebookHowTo?.success ||
+            !ebookHowTo.answer?.includes("kindle@domshomelab.com") ||
+            !ebookHowTo.answer?.includes("Approved Personal Document") ||
+            !ebookHowTo.answer?.includes("/discover") ||
+            !ebookHowTo.answer?.includes("/library")
+        ) {
+            throw new Error(`Expected ebook how-to response to include Kindle whitelist & routes, got: ${ebookHowTo?.answer}`);
+        }
+
+        const audiobookHowTo = await askAiServerMaster("how do audiobooks work?", [], testUser);
+        if (
+            !audiobookHowTo?.success ||
+            !audiobookHowTo.answer?.includes("Plexamp") ||
+            !audiobookHowTo.answer?.includes("/library") ||
+            audiobookHowTo.answer?.includes("HDMI eARC")
+        ) {
+            throw new Error(`Expected audiobook how-to response (not TV audio fallback), got: ${audiobookHowTo?.answer}`);
+        }
+
+        const aiFs = await import("fs");
+        const aiPath = await import("path");
+        const aiAssistSrc = aiFs.readFileSync(aiPath.join(process.cwd(), "src", "lib", "ai-server-assistant.ts"), "utf-8");
+        const modelfileSrc = aiFs.readFileSync(aiPath.join(process.cwd(), "scripts", "ollama", "Modelfile.plex-master"), "utf-8");
+        if (
+            !aiAssistSrc.includes("kindle@domshomelab.com") ||
+            !aiAssistSrc.includes("Approved Personal Document") ||
+            aiAssistSrc.includes("1-click request it at /requests") ||
+            !modelfileSrc.includes("kindle@domshomelab.com") ||
+            !modelfileSrc.includes("Approved Personal Document")
+        ) {
+            throw new Error("AI assistant prompt & Ollama Modelfile must keep accurate E-Books/Send-to-Kindle instructions");
         }
 
         // 6. Personalized book recommendations based on user's previous requests

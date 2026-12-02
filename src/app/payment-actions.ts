@@ -1380,7 +1380,7 @@ export async function sendSubscriptionRenewalRemindersInternal(options?: {
     const appUrl = await getAppUrl();
     const { renderEmailTemplate } = await import("@/lib/email-templates");
     const { sendOrQueueEmail } = await import("@/lib/email-dispatcher");
-    const { calculateUserRenewalSummary, formatReferralDiscountText } = await import("@/lib/referral-rewards");
+    const { buildReferralCreditEmailRows, calculateUserRenewalSummary, formatReferralDiscountText } = await import("@/lib/referral-rewards");
     const { 
         parseReminderDays, 
         getDueReminderMilestone, 
@@ -1513,6 +1513,7 @@ export async function sendSubscriptionRenewalRemindersInternal(options?: {
                 const netAmountDue = isYearly 
                     ? `$${Math.max(0, summary.discountedYearlyPrice - existingCredit).toFixed(2)}` 
                     : `$${Math.max(0, memberMonthlyPrice - existingCredit).toFixed(2)}`;
+                const referralCreditRows = isYearly ? buildReferralCreditEmailRows(summary, netAmountDue) : "";
 
                 const { subject, html } = await renderEmailTemplate(templateId, {
                     username: member.username,
@@ -1521,6 +1522,7 @@ export async function sendSubscriptionRenewalRemindersInternal(options?: {
                     basePrice: isYearly ? `$${memberYearlyPrice.toFixed(2)} / year` : `$${memberMonthlyPrice.toFixed(2)} / month`,
                     referralDiscountText,
                     amountDue: netAmountDue,
+                    referralCreditRows,
                     monthlyAlternativeText,
                     referralNoticeDetails: summary.reminderNoticeText,
                     paymentMemo: member.username,

@@ -32,6 +32,7 @@ import { processEpubForKindle as validateEpubForKindle } from "@/lib/books/epub-
 import { encryptData, decryptData } from "@/lib/encryption";
 import { calculateProratedBilling } from "@/lib/prorated-billing";
 import {
+    buildReferralCreditEmailRows,
     calculateUserRenewalSummary,
     computeReferralYearlyTarget,
     formatReferralDiscountText
@@ -6898,6 +6899,8 @@ export async function sendSubscriptionRenewalReminderAction(userId: string) {
         const netYearlyDue = Math.max(0, summary.discountedYearlyPrice - existingCredit);
         const netMonthlyDue = Math.max(0, monthlyPrice - existingCredit);
         const effectiveAmountDue = isYearly ? netYearlyDue : netMonthlyDue;
+        const amountDueStr = `$${effectiveAmountDue.toFixed(2)}`;
+        const referralCreditRows = isYearly ? buildReferralCreditEmailRows(summary, amountDueStr) : "";
         const daysRemainingVal = user.subscriptionEndsAt
             ? Math.max(1, getSubscriptionDaysRemaining(new Date(user.subscriptionEndsAt), new Date()))
             : (isYearly ? 30 : 3);
@@ -6909,7 +6912,8 @@ export async function sendSubscriptionRenewalReminderAction(userId: string) {
             renewalDate: renewalDateStr,
             basePrice: isYearly ? `$${yearlyPrice.toFixed(2)} / year` : `$${monthlyPrice.toFixed(2)} / month`,
             referralDiscountText,
-            amountDue: `$${effectiveAmountDue.toFixed(2)}`,
+            amountDue: amountDueStr,
+            referralCreditRows,
             monthlyAlternativeText,
             referralNoticeDetails: summary.reminderNoticeText,
             paymentMemo: user.username,

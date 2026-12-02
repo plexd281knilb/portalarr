@@ -21,6 +21,7 @@ export const EMAIL_RICH_HTML_VAR_KEYS = new Set([
     "adminCommentBlock",
     "userNoteBlock",
     "yearlyOptionNote",
+    "referralCreditRows",
 ]);
 
 export type EmailPreviewViewingMode = "light" | "dark" | "outlook-dark";

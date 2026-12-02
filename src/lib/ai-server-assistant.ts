@@ -913,9 +913,17 @@ ${serverListMarkdown}
         } catch (e: any) {}
     }
 
+    const isEbookOrAudiobookGuideQuery =
+        lowerQ.includes("ebook") ||
+        lowerQ.includes("e-book") ||
+        lowerQ.includes("kindle") ||
+        lowerQ.includes("audiobook") ||
+        lowerQ.includes("epub") ||
+        lowerQ.includes("web reader");
+
     // --- STEP 1: AUTONOMOUS MEDIA FILE & PLAYBACK INSPECTION ---
-    // Only inspect specific media files if the user is NOT asking for server inventory or an infrastructure playback probe
-    if (!isPlaybackProbeQuery && !isServerStatusQuery) {
+    // Only inspect specific media files if the user is NOT asking for server inventory, an infrastructure probe, or ebook/audiobook guides
+    if (!isPlaybackProbeQuery && !isServerStatusQuery && !isEbookOrAudiobookGuideQuery) {
         const historyContext = extractContextFromHistory(history);
         const cleanedMedia = cleanMediaSearchQuery(question, historyContext);
         const isSpecificMediaPlaybackTest = Boolean(cleanedMedia.isPlaybackTest && cleanedMedia.title && cleanedMedia.title.length > 1);
@@ -1223,7 +1231,7 @@ PERSONALIZED BOOK & MEDIA RECOMMENDATION RULES:
    - You have access to the "recommend_books_and_media" tool to discover books on disk and matching titles from our catalog.
    - For every recommended book:
      * Explicitly connect your recommendation back to their specific past requests (e.g. "Because you requested 'Project Hail Mary' by Andy Weir, you'll love...").
-     * State clearly whether it is ALREADY AVAILABLE in the server library (so they can open it in the Web Reader or Send-to-Kindle right away at /library) or if they can 1-click request it at /requests.
+     * State clearly whether it is ALREADY AVAILABLE in the server library (so they can open it in the Web Reader or Send-to-Kindle right away at /library) or if they can request it from /discover (Ebooks / Audiobooks tabs) or /library by opening the book detail modal to choose a target library shelf and optional Auto-Send to Kindle (and track status at /requests).
      * Note if it's available as an eBook, Audiobook, or both.
 
 STRICT USER PRIVACY & CROSS-USER ISOLATION POLICY:
@@ -1300,6 +1308,12 @@ CORE PLEX MASTER KNOWLEDGE & DIAGNOSTIC RULES:
    - Select SRT text subtitles, or Settings → Subtitles → set "Burn Subtitles" to "Only Image Formats".
 5. Buffering / Stutter:
    - Check if transcode speed is < 1.0x, verify 5GHz Wi-Fi or Ethernet connection, and force Direct Play.
+6. E-Books, Send-to-Kindle & Audiobooks (DomsHomeLab Digital Library):
+   - Access & Onboarding: Both E-Books and Audiobooks are free add-ons for Full accounts (not available on Trial accounts). On first visit to /library, Full members link their @kindle.com email or choose the Direct Download / browser-reading bypass.
+   - Finding & Requesting Books: Browse available books on disk at /library. Request missing books, authors, or series via /discover (Ebooks / Audiobooks tabs) or inside /library by opening the book detail modal to pick a target library shelf and optionally toggle Send to Kindle (auto-delivers once downloaded). Track request status at /requests.
+   - Send-to-Kindle Setup (2 Mandatory Steps): (1) Add kindle@domshomelab.com to your Amazon Approved Personal Document E-mail List (Amazon -> Manage Your Content & Devices -> Preferences -> Personal Document Settings), otherwise Amazon silently rejects/bounces every delivery. (2) Save your @kindle.com address in /profile (or the /library Kindle setup modal). Portalarr runs automatic Calibre validation/repair/conversion (e.g. MOBI/AZW3 -> EPUB) up to Amazon's 50 MB attachment cap; comic archives (.cbz/.cbr) cannot be emailed to Kindle.
+   - Reading Without a Kindle: Open books directly in the built-in Web Reader at /library (supports EPUB, PDF, and CBZ/CBR comics with saved reading progress), click Download File for external reader apps (Apple Books, Kobo, Kindle app, ReadEra), or use Send to Personal Email.
+   - Audiobooks: Enable the free Audiobooks add-on to stream full audiobooks in Plex / Plexamp with chapter tracking, or open /library to use Listen & Chapters or download files directly.
 
 INSTRUCTIONS:
 - Directly answer the user's inquiry, highlighting any autonomous actions already performed (inspections, Radarr downloads, or admin escalations).
@@ -1928,7 +1942,7 @@ ${items.length > 0 ? items.map((b: any, idx: number) => {
     const typeLabel = b.mediaType === "audiobook" ? "🎧 Audiobook" : "📖 eBook";
     const actionTip = b.inLibrary
         ? `[Read Now in Web Reader / Send to Kindle](/library)`
-        : `[1-Click Request in DomsHomeLab](/requests)`;
+        : `[Request Book in Discover](/discover)`;
 
     return `${idx + 1}. **${b.title}** ${b.series ? `(*${b.series}*)` : ""} by **${b.author}**
    * **Format & Status:** ${typeLabel} • ${badge}
@@ -1947,7 +1961,7 @@ ${items.length > 0 ? items.map((b: any, idx: number) => {
 3. **Children of Time** by **Adrian Tchaikovsky** (📖 eBook)
    * **Status:** 📥 **Available to Request**
    * **Why You'll Love It:** Sweeping hard sci-fi tracking humanity's remnants colliding with an uplifting alien civilization.
-   * **Action:** 🚀 [Request Book in 1 Click](/requests)`}
+   * **Action:** 🚀 [Request Book in Discover](/discover)`}
 
 ---
 
@@ -2157,7 +2171,7 @@ I searched your connected Plex media servers (${mediaInspection.serverName || "M
 ---
 
 #### 💡 How to Get It:
-* You can request this title directly on **[Media Requests](/discover)** with 1-click automatic downloading.
+* You can request this title directly on **[Media Requests](/discover)** by opening the title modal to confirm your request.
 * If you recently downloaded or copied this file to your server, trigger a library scan from **Settings** or your Plex library menu to index the file.`;
     }
 
@@ -2221,6 +2235,48 @@ Buffering is almost always caused by **forced transcoding** over a restricted re
    * If on Wi-Fi, switch to **5GHz Wi-Fi** or connect a wired Ethernet cable.
 
 *If buffering continues, run the **Server Speed Test** in My Plex Hub to verify your connection speed.*`;
+    }
+
+    // --- CASE 4.5: E-BOOKS, SEND-TO-KINDLE & AUDIOBOOKS GUIDE ---
+    if (
+        q.includes("ebook") ||
+        q.includes("e-book") ||
+        q.includes("kindle") ||
+        q.includes("audiobook") ||
+        q.includes("epub") ||
+        q.includes("cbz") ||
+        q.includes("cbr") ||
+        q.includes("web reader") ||
+        (q.includes("book") && (
+            q.includes("how") ||
+            q.includes("work") ||
+            q.includes("setup") ||
+            q.includes("set up") ||
+            q.includes("read") ||
+            q.includes("send")
+        ))
+    ) {
+        const linkedKindle = snapshot.readingProfile?.kindleEmail;
+        return `### 📚 DomsHomeLab E-Books, Send-to-Kindle & Audiobooks Guide
+
+Full-account members get free access to both the **E-Books** and **Audiobooks** add-ons *(not available on Trial accounts)*.
+
+1. **Where to Browse & Request Books:**
+   * **[The Library](/library):** Browse everything currently on the shelf. On your first visit as a Full member, link your \`@kindle.com\` address or choose the Direct Download / browser-reading bypass.
+   * **[Discover](/discover) & [Library](/library):** Switch to the **Ebooks** or **Audiobooks** tab in Discover (or search inside \`/library\`), open any book modal to choose a target library shelf, and optionally toggle **Send to Kindle** (auto-delivers when downloaded). Track request status anytime at **[Requests](/requests)**.
+
+2. **Send-to-Kindle Setup (2 Mandatory Steps):**
+   * **Step 1 — Whitelist Server Sender on Amazon:** Add **\`kindle@domshomelab.com\`** to your **Amazon Approved Personal Document E-mail List** (*Amazon → Manage Your Content & Devices → Preferences → Personal Document Settings*). Without this, Amazon rejects every delivery.
+   * **Step 2 — Save Your Kindle Email:** Add your \`@kindle.com\` address in **[Profile Settings](/profile)** *(Current status: ${linkedKindle ? `Linked to \`${linkedKindle}\`` : "Not linked yet"})*.
+   * Portalarr automatically validates, repairs, and converts supported formats (e.g., MOBI/AZW3 → EPUB) via Calibre up to Amazon's **50 MB** attachment limit. Comic archives (\`.cbz\` / \`.cbr\`) cannot be emailed to Kindle.
+
+3. **Reading Without a Kindle:**
+   * **In-Browser Web Reader:** Open any EPUB, PDF, or CBZ/CBR comic directly inside \`/library\` with automatic saved reading progress.
+   * **Download File / Personal Email:** Click **Download File** on any book card for external apps (Apple Books, Kobo, Kindle app, ReadEra), or use **Send to Personal Email**.
+
+4. **Audiobooks:**
+   * Enable the free **Audiobooks** add-on to stream full audiobooks directly in **Plex** or **Plexamp** with chapter tracking.
+   * In \`/library\`, open any audiobook with **Listen & Chapters** to inspect/play chapters in-browser or click **Download** for offline listening.`;
     }
 
     // --- CASE 5: AUDIO PLAYBACK ---

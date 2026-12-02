@@ -8,6 +8,8 @@
  * - Payment reminder and invoice notices
  */
 
+import { escapeHtml } from "./security";
+
 export interface ConvertedFriendInfo {
     id: string;
     username: string;
@@ -223,4 +225,28 @@ export function formatReferralDiscountText(summary: UserRenewalReferralSummary):
         return `-$${summary.rewardDiscountAmount.toFixed(2)} (${summary.convertedReferralsCount} credit${summary.convertedReferralsCount > 1 ? "s" : ""}: ${friendNamesStr})`;
     }
     return `-$${summary.rewardDiscountAmount.toFixed(2)} (${summary.convertedReferralsCount} bonus referral month${summary.convertedReferralsCount > 1 ? "s" : ""})`;
+}
+
+/**
+ * Renders the optional Referral Rewards Earned and Net Amount Due table rows
+ * for annual renewal reminder emails. Returns an empty string when no active
+ * referral credits exist so the rows are omitted completely.
+ */
+export function buildReferralCreditEmailRows(
+    summary: UserRenewalReferralSummary,
+    formattedAmountDue: string
+): string {
+    if (!summary || summary.convertedReferralsCount <= 0) {
+        return "";
+    }
+    const discountText = formatReferralDiscountText(summary);
+
+    return `        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Referral Rewards Earned:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 700;">${escapeHtml(discountText)}</td>
+        </tr>
+        <tr class="recap-kv-row">
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Net Amount Due:</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;">${escapeHtml(formattedAmountDue)}</td>
+        </tr>`;
 }
