@@ -804,7 +804,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     {
         id: "payment_received",
         name: "Payment Receipt & Membership Confirmation",
-        description: "Sent to the user anytime a payment is received and processed (via Venmo, PayPal, Zelle, or manual attribution), confirming the amount paid, new expiration date, and active membership perks.",
+        description: "Sent to the user anytime a payment is received and processed (via Venmo, PayPal, Zelle, or manual attribution), confirming the amount paid and new expiration date.",
         triggerEvent: "Triggered automatically whenever an incoming payment (Venmo, PayPal, Zelle) is matched and fulfilled by the automated IMAP email scraper or manually attributed by an administrator.",
         category: "PAYMENTS",
         defaultSubject: "Payment Received & Membership Confirmed ({amount})",
@@ -840,15 +840,6 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         </tr>
     </table>
 </div>
-
-<h3 style="color: #0f172a; margin: 20px 0 8px 0;">Your Full Membership Perks:</h3>
-<ul style="line-height: 1.7; padding-left: 20px; font-size: 14px; color: #334155;">
-    <li>🎬 <strong>Unlimited Streaming:</strong> Original Studio Quality (4K HDR, Dolby Atmos with zero quality loss).</li>
-    <li>🧒 <strong>Dedicated Kids & Living Room Profiles (Coming Soon):</strong> Child-safe accounts with custom PIN protection.</li>
-    <li>📚 <strong>Digital Ebook & Audiobook Library:</strong> In-browser Kindle Paperwhite mode, Plex audiobooks, & Send-to-Kindle.</li>
-    <li>⚡ <strong>Priority Bandwidth:</strong> High-priority dedicated streaming allocation for smooth playback anywhere.</li>
-    <li>🎁 <strong>Referral Rewards:</strong> Earn +1 free month ($15 off annual renewals) for every friend you refer to the server!</li>
-</ul>
 
 <div style="text-align: center; margin: 28px 0;">
     <a href="{appUrl}" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Open DomsHomeLab Dashboard</a>
@@ -953,7 +944,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         </tr>
         <tr class="recap-kv-row">
             <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Payer:</td>
-            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{senderName} ({senderHandle})</td>
+            <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a;">{payerDisplay}</td>
         </tr>
         <tr class="recap-kv-row">
             <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Matched User:</td>
@@ -978,6 +969,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             { key: "{provider}", description: "Payment provider name", sampleValue: "Venmo" },
             { key: "{senderName}", description: "Name of the sender", sampleValue: "Jordan Miller" },
             { key: "{senderHandle}", description: "Handle or email of sender", sampleValue: "@jordan-miller" },
+            { key: "{payerDisplay}", description: "Formatted payer name and optional handle", sampleValue: "Jordan Miller (@jordan-miller)" },
             { key: "{matchedUser}", description: "Matched username on DomsHomeLab", sampleValue: "jordan_reader" },
             { key: "{periodGranted}", description: "Subscription period granted", sampleValue: "Rest of Year (through Dec 31, 2026)" },
             { key: "{note}", description: "Payment memo or note", sampleValue: "jordan_reader" },
