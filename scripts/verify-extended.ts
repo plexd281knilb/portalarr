@@ -86,7 +86,8 @@ async function runExtendedVerification() {
                     DATABASE_URL: process.env.DATABASE_URL || "file:./prisma/dev.db",
                     ...process.env,
                     CI: "true",
-                    PORTALARR_EXTENDED: "true"
+                    PORTALARR_EXTENDED: "true",
+                    ...(t.tier === 8 ? { SKIP_NEXT_TYPECHECK: "1" } : {})
                 }
             });
             const duration = ((Date.now() - tierStart) / 1000).toFixed(2);

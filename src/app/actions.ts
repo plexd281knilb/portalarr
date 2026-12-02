@@ -11684,7 +11684,7 @@ export async function renameBookFileOnDisk(bookId: string): Promise<string> {
         if (safeTitleWithSeries.length > 100) safeTitleWithSeries = safeTitleWithSeries.substring(0, 100).trim();
         if (safeAuthor.length > 50) safeAuthor = safeAuthor.substring(0, 50).trim();
 
-        const newDir = path.join(book.library.path, safeAuthor || "Unknown Author", safeTitleWithSeries);
+        const newDir = path.join(/*turbopackIgnore: true*/ book.library.path, safeAuthor || "Unknown Author", safeTitleWithSeries);
         let currentFilePath = book.filePath;
 
         if (isDir) {
@@ -14719,7 +14719,7 @@ export async function autoDownloadBookRequest(requestId: string, title: string, 
                     const seriesTag = req?.series ? `[${sanitize(req.series) || "Series"}${req.volumeNumber ? ' ' + String(req.volumeNumber).padStart(2, '0') : ''}] ` : "";
                     const cleanAuthorStr = sanitize(author || donorBook.author || "Unknown Author") || "Unknown Author";
                     const cleanTitleStr = sanitize(title || donorBook.title) || "Untitled";
-                    const targetFolder = path.join(targetLib.path, cleanAuthorStr, `${seriesTag}${cleanTitleStr}`);
+                    const targetFolder = path.join(/*turbopackIgnore: true*/ targetLib.path, cleanAuthorStr, `${seriesTag}${cleanTitleStr}`);
 
                     if (!fs.existsSync(targetFolder)) {
                         fs.mkdirSync(targetFolder, { recursive: true });
@@ -14731,12 +14731,12 @@ export async function autoDownloadBookRequest(requestId: string, title: string, 
                         fs.cpSync(donorBook.filePath, targetFolder, { recursive: true });
                     } else {
                         const fileName = path.basename(donorBook.filePath);
-                        destPath = path.join(targetFolder, fileName);
+                        destPath = path.join(/*turbopackIgnore: true*/ targetFolder, fileName);
                         fs.copyFileSync(donorBook.filePath, destPath);
                     }
 
                     // Remove .portalarr-missing marker if present
-                    const missingMarker = path.join(targetFolder, ".portalarr-missing");
+                    const missingMarker = path.join(/*turbopackIgnore: true*/ targetFolder, ".portalarr-missing");
                     if (fs.existsSync(missingMarker)) {
                         try { fs.unlinkSync(missingMarker); } catch {}
                     }

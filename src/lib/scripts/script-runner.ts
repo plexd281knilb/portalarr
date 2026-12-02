@@ -155,7 +155,7 @@ export async function executeScript(options: ScriptExecutionOptions): Promise<Sc
             args = [tempFile];
         }
 
-        const child = spawn(command, args, {
+        const child = spawn(/*turbopackIgnore: true*/ command, args, {
             stdio: ["ignore", "pipe", "pipe"],
             shell: false,
             env: {
