@@ -37,6 +37,8 @@ import {
     resendApprovalNotificationAction,
     bulkApproveAdminApprovalsAction,
     bulkRejectAdminApprovalsAction,
+    restageAdminApprovalEmailAction,
+    bulkRestagePendingEmailsAction,
     getApprovalSettingsAction,
     saveApprovalSettingsAction,
     bulkSetUsersTrialOrSubscriptionAction,
@@ -543,6 +545,51 @@ export default function AccessSettingsPage({ initialTab, onTabChange }: AccessSe
             }
         } catch (e: any) {
             setApprovalErrMsg(e.message || "Bulk rejection failed.");
+        } finally {
+            setLoadingApprovals(false);
+        }
+    };
+
+    const handleRestageEmail = async (id: string) => {
+        setProcessingApprovalId(id);
+        setApprovalSuccessMsg("");
+        setApprovalErrMsg("");
+        try {
+            const res = await restageAdminApprovalEmailAction(id);
+            if (res.success) {
+                setApprovalSuccessMsg(res.message || "Email re-rendered and restaged successfully.");
+                if (emailPreviewApproval?.id === id && res.approval) {
+                    setEmailPreviewApproval(res.approval);
+                }
+                loadApprovals();
+            } else {
+                setApprovalErrMsg(res.error || "Failed to re-render staged email.");
+            }
+        } catch (e: any) {
+            setApprovalErrMsg(e.message || "Failed to re-render staged email.");
+        } finally {
+            setProcessingApprovalId(null);
+        }
+    };
+
+    const handleBulkRestageEmails = async (ids: string[]) => {
+        if (ids.length === 0) return;
+        setLoadingApprovals(true);
+        setApprovalSuccessMsg("");
+        setApprovalErrMsg("");
+        try {
+            const res = await bulkRestagePendingEmailsAction(ids);
+            if (res.success) {
+                setApprovalSuccessMsg(res.message || "Pending emails re-rendered.");
+                if (res.failedCount && res.failedCount > 0 && res.errors?.length) {
+                    setApprovalErrMsg(`${res.failedCount} skipped: ${res.errors[0]}`);
+                }
+                loadApprovals();
+            } else {
+                setApprovalErrMsg(res.error || "Bulk email re-render failed.");
+            }
+        } catch (e: any) {
+            setApprovalErrMsg(e.message || "Bulk email re-render failed.");
         } finally {
             setLoadingApprovals(false);
         }
@@ -4991,40 +5038,57 @@ export default function AccessSettingsPage({ initialTab, onTabChange }: AccessSe
                             </Select>
                         </div>
 
-                        {approvalFilterStatus === "PENDING" && approvals.length > 0 && (
-                            <div className="flex items-center gap-2">
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={loadingApprovals}
-                                    onClick={() => {
-                                        const pendingIds = approvals.filter(a => a.status === "PENDING").map(a => a.id);
-                                        setSelectedApprovalIds(pendingIds);
-                                        handleBulkApprove(pendingIds);
-                                    }}
-                                    className="h-7 px-2.5 text-[11px] font-semibold border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 gap-1.5"
-                                >
-                                    <CheckCheck className="h-3.5 w-3.5" />
-                                    Approve All ({approvals.filter(a => a.status === "PENDING").length})
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={loadingApprovals}
-                                    onClick={() => {
-                                        const pendingIds = approvals.filter(a => a.status === "PENDING").map(a => a.id);
-                                        setSelectedApprovalIds(pendingIds);
-                                        handleBulkReject(pendingIds);
-                                    }}
-                                    className="h-7 px-2.5 text-[11px] font-semibold border-rose-500/40 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 gap-1.5"
-                                >
-                                    <XCircle className="h-3.5 w-3.5" />
-                                    Reject All
-                                </Button>
-                            </div>
-                        )}
+                        {approvalFilterStatus === "PENDING" && approvals.length > 0 && (() => {
+                            const pendingEmailIds = approvals.filter(a => a.status === "PENDING" && a.type === "EMAIL").map(a => a.id);
+                            return (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {pendingEmailIds.length > 0 && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={loadingApprovals}
+                                            onClick={() => handleBulkRestageEmails(pendingEmailIds)}
+                                            title="Re-render all pending template emails with the latest template layout"
+                                            className="h-7 px-2.5 text-[11px] font-semibold border-sky-500/40 text-sky-700 dark:text-sky-400 hover:bg-sky-500/10 gap-1.5"
+                                        >
+                                            <RefreshCw className="h-3.5 w-3.5" />
+                                            Re-render Emails ({pendingEmailIds.length})
+                                        </Button>
+                                    )}
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={loadingApprovals}
+                                        onClick={() => {
+                                            const pendingIds = approvals.filter(a => a.status === "PENDING").map(a => a.id);
+                                            setSelectedApprovalIds(pendingIds);
+                                            handleBulkApprove(pendingIds);
+                                        }}
+                                        className="h-7 px-2.5 text-[11px] font-semibold border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 gap-1.5"
+                                    >
+                                        <CheckCheck className="h-3.5 w-3.5" />
+                                        Approve All ({approvals.filter(a => a.status === "PENDING").length})
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={loadingApprovals}
+                                        onClick={() => {
+                                            const pendingIds = approvals.filter(a => a.status === "PENDING").map(a => a.id);
+                                            setSelectedApprovalIds(pendingIds);
+                                            handleBulkReject(pendingIds);
+                                        }}
+                                        className="h-7 px-2.5 text-[11px] font-semibold border-rose-500/40 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 gap-1.5"
+                                    >
+                                        <XCircle className="h-3.5 w-3.5" />
+                                        Reject All
+                                    </Button>
+                                </div>
+                            );
+                        })()}
                     </div>
 
                     {/* APPROVAL ITEMS LIST */}
@@ -5135,16 +5199,34 @@ export default function AccessSettingsPage({ initialTab, onTabChange }: AccessSe
                                                 {/* Action Buttons */}
                                                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                                                     {isEmail && (
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() => setEmailPreviewApproval(item)}
-                                                            className="h-8 px-2.5 text-xs font-semibold gap-1.5 hover:bg-muted/30"
-                                                        >
-                                                            <Eye className="h-3.5 w-3.5 text-primary" />
-                                                            Preview
-                                                        </Button>
+                                                        <>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => setEmailPreviewApproval(item)}
+                                                                className="h-8 px-2.5 text-xs font-semibold gap-1.5 hover:bg-muted/30"
+                                                            >
+                                                                <Eye className="h-3.5 w-3.5 text-primary" />
+                                                                Preview
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => handleRestageEmail(item.id)}
+                                                                disabled={processingApprovalId === item.id}
+                                                                title={
+                                                                    isPending
+                                                                        ? "Re-render this staged email using the latest template"
+                                                                        : "Re-render with the latest template and stage a new pending email"
+                                                                }
+                                                                className="h-8 px-2.5 text-xs font-semibold text-sky-700 dark:text-sky-400 border-sky-500/40 hover:bg-sky-500/10 gap-1.5 active:scale-95"
+                                                            >
+                                                                <RefreshCw className={`h-3.5 w-3.5 ${processingApprovalId === item.id ? "animate-spin" : ""}`} />
+                                                                {isPending ? "Re-render" : "Re-render & Restage"}
+                                                            </Button>
+                                                        </>
                                                     )}
 
 {isPending && (
@@ -6234,15 +6316,30 @@ export default function AccessSettingsPage({ initialTab, onTabChange }: AccessSe
                                     </div>
                                 )}
                             </CardContent>
-                            <div className="p-4 border-t border-border/40 flex items-center justify-between shrink-0 bg-card dark:bg-[#0d0d12]">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setEmailPreviewApproval(null)}
-                                >
-                                    Close
-                                </Button>
+                            <div className="p-4 border-t border-border/40 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-card dark:bg-[#0d0d12]">
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setEmailPreviewApproval(null)}
+                                    >
+                                        Close
+                                    </Button>
+                                    {emailPreviewApproval.type === "EMAIL" && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={processingApprovalId === emailPreviewApproval.id}
+                                            onClick={() => handleRestageEmail(emailPreviewApproval.id)}
+                                            className="border-sky-500/40 text-sky-700 dark:text-sky-400 hover:bg-sky-500/10 font-semibold gap-1.5"
+                                        >
+                                            <RefreshCw className={`h-3.5 w-3.5 ${processingApprovalId === emailPreviewApproval.id ? "animate-spin" : ""}`} />
+                                            {emailPreviewApproval.status === "PENDING" ? "Re-render" : "Re-render & Restage"}
+                                        </Button>
+                                    )}
+                                </div>
                                 {emailPreviewApproval.status === "PENDING" && (
                                     <div className="flex items-center gap-2">
                                         <Button

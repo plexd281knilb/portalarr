@@ -5607,6 +5607,65 @@ export async function bulkRejectAdminApprovalsAction(ids: string[], reason?: str
     }
 }
 
+export async function restageAdminApprovalEmailAction(
+    approvalId: string
+): Promise<import("@/lib/email-restage").RestageApprovalEmailResult> {
+    try {
+        const session: any = await verifyAdmin();
+        await ensureSchemaColumns();
+        const { restageApprovalEmail } = await import("@/lib/email-restage");
+        const res = await restageApprovalEmail(approvalId, session?.username || "Admin");
+        if (res.success) {
+            revalidatePath("/settings/access");
+        }
+        return res;
+    } catch (e: any) {
+        console.error("[RESTAGE-ADMIN-APPROVAL-ERROR]:", e?.message || e);
+        return { success: false, error: e?.message || "Failed to re-render staged email." };
+    }
+}
+
+export async function bulkRestagePendingEmailsAction(ids: string[]) {
+    try {
+        const session: any = await verifyAdmin();
+        await ensureSchemaColumns();
+        if (!Array.isArray(ids) || ids.length === 0) {
+            return { success: false, updatedCount: 0, failedCount: 0, errors: [], error: "No pending email IDs provided." };
+        }
+        const uniqueIds = Array.from(new Set(ids.filter((id): id is string => typeof id === "string" && id.trim().length > 0))).slice(0, 100);
+        const { restageApprovalEmail } = await import("@/lib/email-restage");
+
+        let updatedCount = 0;
+        let failedCount = 0;
+        const errors: string[] = [];
+
+        for (const id of uniqueIds) {
+            const res = await restageApprovalEmail(id, session?.username || "Admin");
+            if (res.success) {
+                updatedCount++;
+            } else {
+                failedCount++;
+                errors.push(`${id}: ${res.error || "Unable to re-render"}`);
+            }
+        }
+
+        if (updatedCount > 0) {
+            revalidatePath("/settings/access");
+        }
+
+        return {
+            success: updatedCount > 0 || failedCount === 0,
+            updatedCount,
+            failedCount,
+            errors: errors.slice(0, 5),
+            message: `Re-rendered ${updatedCount} staged email(s)${failedCount > 0 ? `, ${failedCount} skipped` : ""}.`,
+            error: updatedCount === 0 && failedCount > 0 ? errors[0] : undefined,
+        };
+    } catch (e: any) {
+        return { success: false, updatedCount: 0, failedCount: 0, errors: [], error: e?.message || "Bulk email re-render failed." };
+    }
+}
+
 
 export async function getSentEmailLogsAction(params?: {
     search?: string;

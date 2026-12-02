@@ -3,7 +3,7 @@ import os from "os";
 import nodemailer from "nodemailer";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
-import { resolveSenderAddress, resolveEmailProviderConfig } from "@/lib/email-templates";
+import { resolveSenderAddress, resolveEmailProviderConfig, lookupRenderedEmailMetadata } from "@/lib/email-templates";
 import { notifyAdminsOnPendingApproval } from "@/lib/admin-approvals";
 import { resolveContainedPath } from "@/lib/book-route-auth";
 import { getNonProdAutomaticEmailBlockReason } from "@/lib/version";
@@ -178,6 +178,11 @@ export async function sendOrQueueEmail(options: {
     approvedBy?: string;
     approvedAt?: Date;
     isLinkedInboxDispatch?: boolean;
+    templateVariables?: Record<string, string>;
+    renderOptions?: {
+        wrapInLayout?: boolean;
+        actionButton?: { text: string; url: string; color?: string };
+    };
 }): Promise<{ success: boolean; queued?: boolean; sent?: boolean; blockedByNonProdGuard?: boolean; approvalId?: string; error?: string; logId?: string }> {
     try {
         if (options.attachments && options.attachments.length > 0) {
@@ -350,6 +355,9 @@ export async function sendOrQueueEmail(options: {
 
         if (requireApproval) {
             const attachmentNote = options.attachments && options.attachments.length > 0 ? ` [${options.attachments.length} attachment(s)]` : "";
+            const capturedRenderMeta = options.templateVariables
+                ? { variables: options.templateVariables, options: options.renderOptions }
+                : (options.templateId ? lookupRenderedEmailMetadata(options.templateId, options.subject, options.html) : undefined);
             const approval = await prisma.adminApproval.create({
                 data: {
                     type: "EMAIL",
@@ -367,7 +375,9 @@ export async function sendOrQueueEmail(options: {
                         text: options.text,
                         templateId: options.templateId,
                         targetUser: options.targetUser,
-                        attachments: options.attachments
+                        attachments: options.attachments,
+                        ...(capturedRenderMeta?.variables ? { templateVariables: capturedRenderMeta.variables } : {}),
+                        ...(capturedRenderMeta?.options ? { renderOptions: capturedRenderMeta.options } : {})
                     })
                 }
             });
