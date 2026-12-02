@@ -1341,14 +1341,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; width: 180px; color: #475569;">Annual Membership Rate:</td>
             <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{basePrice}</td>
         </tr>
-        <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Referral Rewards Earned:</td>
-            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 700;">{referralDiscountText}</td>
-        </tr>
-        <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Net Amount Due:</td>
-            <td class="recap-kv-value" style="padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;">{amountDue}</td>
-        </tr>
+        {referralCreditRows}
         <tr class="recap-kv-row">
             <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Renewal Expiration Date:</td>
             <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{renewalDate}</td>
@@ -1358,7 +1351,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             <td class="recap-kv-value" style="padding: 6px 0; color: #4f46e5; font-weight: 600;">{monthlyAlternativeText}</td>
         </tr>
         <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Reconciliation Memo:</td>
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Payment Note / Memo:</td>
             <td class="recap-kv-value" style="padding: 6px 0; font-family: monospace; font-size: 13px; color: #0f172a; font-weight: bold;">{paymentMemo}</td>
         </tr>
     </table>
@@ -1383,6 +1376,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             { key: "{basePrice}", description: "Standard base annual price", sampleValue: "$180.00 / year" },
             { key: "{referralDiscountText}", description: "Referral discount summary", sampleValue: "-$15.00 (1 friend referred)" },
             { key: "{amountDue}", description: "Net amount due after referral credits", sampleValue: "$165.00" },
+            { key: "{referralCreditRows}", description: "Optional Referral Rewards Earned & Net Amount Due rows (shown only when active referral credits exist)", sampleValue: "<tr class=\"recap-kv-row\"><td class=\"recap-kv-label\" style=\"padding: 6px 0; font-weight: bold; color: #475569;\">Referral Rewards Earned:</td><td class=\"recap-kv-value\" style=\"padding: 6px 0; color: #15803d; font-weight: 700;\">-$15.00 (1 credit: @alex_cinephile)</td></tr><tr class=\"recap-kv-row\"><td class=\"recap-kv-label\" style=\"padding: 6px 0; font-weight: bold; color: #475569;\">Net Amount Due:</td><td class=\"recap-kv-value\" style=\"padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;\">$165.00</td></tr>" },
             { key: "{monthlyAlternativeText}", description: "Delayed monthly payment terms", sampleValue: "$17.50/month starting February 1, 2027" },
             { key: "{referralNoticeDetails}", description: "Detailed referral credit explanation", sampleValue: "You earned 1 free month for referring @alex_cinephile! Your next annual payment is discounted by $15.00 ($165.00 total)." },
             { key: "{paymentMemo}", description: "Clean payment memo tag (member username)", sampleValue: "jordan_reader" },
@@ -1416,7 +1410,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             <td class="recap-kv-value" style="padding: 6px 0; color: #0f172a; font-weight: 600;">{renewalDate}</td>
         </tr>
         <tr class="recap-kv-row">
-            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Reconciliation Memo:</td>
+            <td class="recap-kv-label" style="padding: 6px 0; font-weight: bold; color: #475569;">Payment Note / Memo:</td>
             <td class="recap-kv-value" style="padding: 6px 0; font-family: monospace; font-size: 13px; color: #0f172a; font-weight: bold;">{paymentMemo}</td>
         </tr>
     </table>
@@ -1649,7 +1643,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
             { key: "{movieCount}", description: "Total movies on Plex", sampleValue: "thousands of" },
             { key: "{showCount}", description: "Total TV shows on Plex", sampleValue: "hundreds of" },
             { key: "{paymentMethodsText}", description: "Accepted payment methods & handles", sampleValue: "Venmo, PayPal, or Zelle" },
-            { key: "{paymentMemo}", description: "Payment reconciliation memo (username)", sampleValue: "alex_stream" },
+            { key: "{paymentMemo}", description: "Payment note / memo (username)", sampleValue: "alex_stream" },
             { key: "{billingUrl}", description: "Direct link to profile billing & QR codes", sampleValue: "https://home.domshomelab.com/profile" },
             { key: "{appUrl}", description: "Base URL of DomsHomeLab", sampleValue: "https://home.domshomelab.com" }
         ]
