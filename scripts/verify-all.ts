@@ -6412,6 +6412,62 @@ async function runTestSuite() {
         }
     });
 
+    // =========================================================================
+    // SUITE 33: Admin Email Isolation (Strict ADMIN-Only Recipients)
+    // =========================================================================
+    await assertTest("Suite 33: Admin Email Isolation (ADMIN vs SUPER_USER)", async () => {
+        for (const relPath of [
+            "src/lib/admin-approvals.ts",
+            "src/lib/email-templates.ts",
+            "src/lib/seerr/notifications.ts",
+            "src/lib/email-dispatcher.ts"
+        ]) {
+            const content = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+            if (content.includes('["ADMIN", "SUPER_USER"]') || content.includes("['ADMIN', 'SUPER_USER']")) {
+                throw new Error(`${relPath} must NOT query SUPER_USER when resolving admin email recipients`);
+            }
+        }
+
+        const dispatcherSrc = fs.readFileSync(path.join(process.cwd(), "src/lib/email-dispatcher.ts"), "utf8");
+        if (!dispatcherSrc.includes("[ADMIN-EMAIL-GUARD]")) {
+            throw new Error("email-dispatcher.ts must enforce ADMIN-only recipient filtering on ADMIN_ALERT_TEMPLATES");
+        }
+
+        const { resolveAdminNotificationEmails } = await import("../src/lib/email-templates");
+        const suffix = Date.now();
+        const adminEmail = `strict_admin_${suffix}@example.com`;
+        const superEmail = `strict_super_${suffix}@example.com`;
+        const createdAdmin = await prisma.user.create({
+            data: {
+                username: `strict_admin_${suffix}`,
+                email: adminEmail,
+                password: "hash",
+                role: "ADMIN",
+                status: "APPROVED"
+            }
+        });
+        const createdSuper = await prisma.user.create({
+            data: {
+                username: `strict_super_${suffix}`,
+                email: superEmail,
+                password: "hash",
+                role: "SUPER_USER",
+                status: "APPROVED"
+            }
+        });
+        try {
+            const resolved = (await resolveAdminNotificationEmails()).map(e => e.trim().toLowerCase());
+            if (!resolved.includes(adminEmail)) {
+                throw new Error(`Expected resolveAdminNotificationEmails() to include ADMIN email ${adminEmail}, got ${JSON.stringify(resolved)}`);
+            }
+            if (resolved.includes(superEmail)) {
+                throw new Error(`resolveAdminNotificationEmails() leaked admin alert to SUPER_USER email ${superEmail}`);
+            }
+        } finally {
+            await prisma.user.deleteMany({ where: { id: { in: [createdAdmin.id, createdSuper.id] } } }).catch(() => {});
+        }
+    });
+
     console.log("\n==========================================================");
     console.log(`   INTEGRATION TEST SUMMARY: ${passedTests} PASSED, ${failedTests} FAILED   `);
     console.log("==========================================================\n");

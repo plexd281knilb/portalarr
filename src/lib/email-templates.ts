@@ -271,7 +271,7 @@ export function isEmailDeliveryConfigured(settings: any): boolean {
 export async function resolveAdminNotificationEmails(settings?: any): Promise<string[]> {
     try {
         const admins = await prisma.user.findMany({
-            where: { role: { in: ["ADMIN", "SUPER_USER"] } },
+            where: { role: "ADMIN", status: "APPROVED" },
             select: { email: true }
         });
         const emails = Array.from(new Set(admins.map(a => a.email?.trim()).filter((e): e is string => Boolean(e && e.includes("@")))));

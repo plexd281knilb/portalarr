@@ -194,7 +194,6 @@ export async function sendOrQueueEmail(options: {
         }
 
         const settings = await prisma.settings.findFirst({ where: { id: "global" } });
-        const recipientStr = Array.isArray(options.to) ? options.to.join(", ") : options.to;
         const isExplicitAdminDispatch =
             options.templateId === "broadcast" ||
             options.templateId === "new_site_launch" ||
@@ -202,14 +201,21 @@ export async function sendOrQueueEmail(options: {
             options.templateId === "manual_email";
 
         const adminUsers = await prisma.user.findMany({
-            where: { role: "ADMIN" },
+            where: { role: "ADMIN", status: "APPROVED" },
             select: { email: true }
         });
         const adminEmailSet = new Set<string>(
             adminUsers.map(u => (u.email || "").trim().toLowerCase()).filter(Boolean)
         );
-        if (settings?.smtpUser) {
-            adminEmailSet.add(settings.smtpUser.trim().toLowerCase());
+        for (const fallbackEmail of [
+            settings?.smtpUser,
+            (settings as any)?.adminAlertEmail,
+            settings?.customSmtpFrom,
+            settings?.smtpFrom
+        ]) {
+            if (typeof fallbackEmail === "string" && fallbackEmail.includes("@")) {
+                adminEmailSet.add(fallbackEmail.trim().toLowerCase());
+            }
         }
         const ADMIN_ALERT_TEMPLATES = new Set([
             "admin_new_user",
@@ -220,12 +226,34 @@ export async function sendOrQueueEmail(options: {
             "seerr_request_new_admin",
             "ticket_error_alert"
         ]);
-        const recipientList = (Array.isArray(options.to) ? options.to : [options.to])
+        let recipientList = (Array.isArray(options.to) ? options.to : [options.to])
             .map(e => (e || "").trim().toLowerCase())
             .filter(Boolean);
+        const isAdminAlertTemplate = Boolean(options.templateId && ADMIN_ALERT_TEMPLATES.has(options.templateId));
+        if (isAdminAlertTemplate) {
+            const stripped = recipientList.filter(e => !adminEmailSet.has(e));
+            if (stripped.length > 0) {
+                logger.addLog(
+                    "WARN",
+                    "EMAIL",
+                    `[ADMIN-EMAIL-GUARD] Stripped unauthorized non-ADMIN recipient(s) (${stripped.join(", ")}) from ${options.templateId} alert.`
+                );
+            }
+            recipientList = recipientList.filter(e => adminEmailSet.has(e));
+            if (recipientList.length === 0) {
+                logger.addLog(
+                    "WARN",
+                    "EMAIL",
+                    `[ADMIN-EMAIL-GUARD] Blocked ${options.templateId} alert: no authorized ADMIN recipients remained.`
+                );
+                return { success: false, sent: false, queued: false, error: "Blocked admin alert: no authorized ADMIN recipients" };
+            }
+        }
+        const effectiveTo: string | string[] = Array.isArray(options.to) ? recipientList : (recipientList[0] || "");
+        const recipientStr = recipientList.join(", ");
         const isToAdminOnly =
             (recipientList.length > 0 && recipientList.every(e => adminEmailSet.has(e))) ||
-            (options.templateId ? ADMIN_ALERT_TEMPLATES.has(options.templateId) : false);
+            isAdminAlertTemplate;
 
         let targetUserRecord: any = null;
         if (options.userId) {
@@ -365,10 +393,10 @@ export async function sendOrQueueEmail(options: {
                     title: `Email: ${options.subject}`,
                     description: `To: ${recipientStr}${attachmentNote}`,
                     targetUser: options.targetUser || null,
-                    targetEmail: Array.isArray(options.to) ? options.to[0] : options.to,
+                    targetEmail: Array.isArray(effectiveTo) ? effectiveTo[0] : effectiveTo,
                     userId: options.userId || null,
                     payload: JSON.stringify({
-                        to: options.to,
+                        to: effectiveTo,
                         from: senderEmail,
                         subject: options.subject,
                         html: options.html,
@@ -412,7 +440,7 @@ export async function sendOrQueueEmail(options: {
 
         await transporter.sendMail({
             from: senderEmail,
-            to: Array.isArray(options.to) ? options.to.join(", ") : options.to,
+            to: recipientStr,
             subject: options.subject,
             html: options.html,
             text: options.text,

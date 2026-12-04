@@ -394,7 +394,7 @@ export async function sendSeerrEmailNotification(
             // Send alert to all Admin accounts ONLY if required (PENDING requires manual approval; AUTO_APPROVED skipped by default)
             if (notifyAdmins) {
                 const admins = await prisma.user.findMany({
-                    where: { role: { in: ["ADMIN", "SUPER_USER"] } }
+                    where: { role: "ADMIN", status: "APPROVED" }
                 });
 
                 if (admins.length > 0) {
