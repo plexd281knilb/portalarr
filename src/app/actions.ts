@@ -7783,7 +7783,7 @@ export async function getUserContentPreferencesAction(targetUserId?: string) {
             const isSub = await prisma.user.findFirst({
                 where: { id: targetUserId, parentUserId: user.id }
             });
-            if (!isSub && user.role !== "ADMIN" && user.role !== "SUPER_USER") {
+            if (!isSub && user.role !== "ADMIN") {
                 return { success: false, error: "Unauthorized access to content preferences" };
             }
             effectiveUserId = targetUserId;
@@ -7863,7 +7863,7 @@ export async function updateUserContentPreferencesAction(data: {
             const isSub = await prisma.user.findFirst({
                 where: { id: data.targetUserId, parentUserId: user.id }
             });
-            if (!isSub && user.role !== "ADMIN" && user.role !== "SUPER_USER") {
+            if (!isSub && user.role !== "ADMIN") {
                 return { success: false, error: "Unauthorized access to content preferences" };
             }
             effectiveUserId = data.targetUserId;
@@ -12063,7 +12063,7 @@ export async function sendRequestNotificationToAdmins(request: { title: string, 
 export async function createBookRequest(formData: FormData) {
     try {
         const session = await verifyUser();
-        const isAdmin = session.role === "ADMIN" || session.role === "SUPER_USER";
+        const isAdmin = session.role === "ADMIN";
         const title = formData.get("title") as string;
         const author = formData.get("author") as string || "";
         const type = formData.get("type") as string || "book"; // "book" or "series"

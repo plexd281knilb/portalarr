@@ -6466,6 +6466,55 @@ async function runTestSuite() {
         } finally {
             await prisma.user.deleteMany({ where: { id: { in: [createdAdmin.id, createdSuper.id] } } }).catch(() => {});
         }
+
+        const arrSrc = fs.readFileSync(path.join(process.cwd(), "src/app/arr-actions.ts"), "utf8");
+        if (arrSrc.includes("export async function getArrAppById")) {
+            throw new Error("arr-actions.ts must NOT export getArrAppById (contains decrypted apiKey)");
+        }
+        for (const fnName of ["testArrConfig", "deleteRadarrMovie", "deleteRadarrQueueItem", "deleteSonarrSeries", "deleteSonarrQueueItem"]) {
+            const idx = arrSrc.indexOf(`export async function ${fnName}`);
+            const slice = arrSrc.slice(idx, idx + 320);
+            if (!slice.includes("verifyAdminOnly()")) {
+                throw new Error(`${fnName} must enforce verifyAdminOnly()`);
+            }
+        }
+
+        const seerrSrc = fs.readFileSync(path.join(process.cwd(), "src/app/seerr-actions.ts"), "utf8");
+        if (seerrSrc.includes('session.role !== "ADMIN" && session.role !== "SUPER_USER"') ||
+            seerrSrc.includes('user.role === "ADMIN" || user.role === "SUPER_USER"') ||
+            seerrSrc.includes('session.role === "ADMIN" || session.role === "SUPER_USER"')) {
+            throw new Error("seerr-actions.ts must restrict admin settings, global requests, and moderation strictly to ADMIN");
+        }
+
+        for (const rel of [
+            "src/app/discover/page.tsx",
+            "src/app/requests/page.tsx",
+            "src/app/curation-actions.ts",
+            "src/app/api/cover/route.ts",
+            "src/lib/prewarm.ts"
+        ]) {
+            const srcText = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+            if (srcText.includes("SUPER_USER")) {
+                throw new Error(`${rel} must not elevate SUPER_USER to ADMIN privileges`);
+            }
+        }
+
+        const actionsSrc = fs.readFileSync(path.join(process.cwd(), "src/app/actions.ts"), "utf8");
+        if (!actionsSrc.includes("export async function toggleSelfSuperUserAction")) {
+            throw new Error("toggleSelfSuperUserAction must remain enabled for self-service Radarr/Sonarr access");
+        }
+        const bookIdx = actionsSrc.indexOf("export async function createBookRequest");
+        if (actionsSrc.slice(bookIdx, bookIdx + 250).includes("SUPER_USER")) {
+            throw new Error("createBookRequest must not let SUPER_USER impersonate another user via requestedFor");
+        }
+        const prefIdx = actionsSrc.indexOf("export async function getUserContentPreferencesAction");
+        if (actionsSrc.slice(prefIdx, prefIdx + 650).includes("SUPER_USER")) {
+            throw new Error("getUserContentPreferencesAction must not let SUPER_USER read other users' content preferences");
+        }
+        const updPrefIdx = actionsSrc.indexOf("export async function updateUserContentPreferencesAction");
+        if (updPrefIdx !== -1 && actionsSrc.slice(updPrefIdx, updPrefIdx + 900).includes("SUPER_USER")) {
+            throw new Error("updateUserContentPreferencesAction must not let SUPER_USER modify other users' content preferences");
+        }
     });
 
     console.log("\n==========================================================");

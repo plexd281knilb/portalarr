@@ -5678,7 +5678,7 @@ export async function getUserContentPreferencesAction(targetUserId?: string) {
 
     let userId = currentUser.id;
     if (targetUserId && targetUserId !== currentUser.id) {
-        if (currentUser.role === "ADMIN" || currentUser.role === "SUPER_USER") {
+        if (currentUser.role === "ADMIN") {
             userId = targetUserId;
         } else {
             const isSub = await prisma.user.findFirst({

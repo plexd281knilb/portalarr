@@ -21,7 +21,7 @@ export default async function RequestsPage() {
     if (session && (session.status === "EXPIRED" || session.status === "PENDING" || session.status === "REJECTED" || session.status === "SUSPENDED")) {
         redirect("/pending");
     }
-    const isAdmin = session?.role === "ADMIN" || session?.role === "SUPER_USER";
+    const isAdmin = session?.role === "ADMIN";
 
     return (
         <div className="flex-1 max-w-7xl 2xl:max-w-[1600px] 3xl:max-w-[2200px] 4xl:max-w-[2560px] mx-auto w-full space-y-4 sm:space-y-6 min-w-0 animate-in fade-in duration-500">

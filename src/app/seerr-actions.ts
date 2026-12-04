@@ -147,7 +147,7 @@ async function verifyAuth(): Promise<AuthSession> {
 
 async function verifyAdmin(): Promise<AuthSession> {
     const session = await verifyAuth();
-    if (session.role !== "ADMIN" && session.role !== "SUPER_USER") {
+    if (session.role !== "ADMIN") {
         throw new Error("Unauthorized. Admin privileges required.");
     }
     return session;
@@ -615,7 +615,7 @@ export async function requestTvEpisodesAction(payload: {
 
         if (!user) throw new Error("User record not found");
 
-        const isAdmin = user.role === "ADMIN" || user.role === "SUPER_USER";
+        const isAdmin = user.role === "ADMIN";
         if (!isAdmin && user.canRequest === false) {
             throw new Error("You do not have permission to submit media requests.");
         }
@@ -1004,7 +1004,7 @@ export async function getUserRequestQuotaAction() {
 
         const settings = await prisma.settings.findFirst({ where: { id: "global" } });
 
-        const isAdmin = user.role === "ADMIN" || user.role === "SUPER_USER";
+        const isAdmin = user.role === "ADMIN";
         const isTrial = (user.status === "TRIAL" || (user as any).isTrial === true) && user.status !== "APPROVED" && !isAdmin;
         const accountTier: "ADMIN" | "FULL" | "TRIAL" = isAdmin ? "ADMIN" : isTrial ? "TRIAL" : "FULL";
 
@@ -1139,7 +1139,7 @@ export async function submitMediaRequestAction(payload: {
 
         if (!user) throw new Error("User record not found");
 
-        const isAdmin = user.role === "ADMIN" || user.role === "SUPER_USER";
+        const isAdmin = user.role === "ADMIN";
         if (!isAdmin && user.canRequest === false) {
             throw new Error("You do not have permission to submit media requests.");
         }
@@ -1562,7 +1562,7 @@ export async function getAllMediaRequestsAction(filters?: {
     try {
         const session = await verifyAuth();
         await reconcileBookRequestsWithMediaRequests(
-            session.role !== "ADMIN" && session.role !== "SUPER_USER" ? session.username : undefined
+            session.role !== "ADMIN" ? session.username : undefined
         );
 
         const page = filters?.page || 1;
@@ -1604,7 +1604,7 @@ export async function getAllMediaRequestsAction(filters?: {
                 { requestedByUsername: { contains: term } }
             ];
         }
-        if (session.role !== "ADMIN" && session.role !== "SUPER_USER") {
+        if (session.role !== "ADMIN") {
             const callerScope = [
                 { requestedByUsername: session.username },
                 ...(session.userId ? [{ requestedByUserId: session.userId }] : []),
@@ -1881,7 +1881,7 @@ export async function retryMediaRequestAction(requestId: string) {
         const req = await prisma.mediaRequest.findUnique({ where: { id: requestId } });
         if (!req) throw new Error("Request not found");
 
-        const isAdmin = session.role === "ADMIN" || session.role === "SUPER_USER";
+        const isAdmin = session.role === "ADMIN";
         if (!isAdmin && req.requestedByUsername !== session.username) {
             throw new Error("Unauthorized to retry this request");
         }
@@ -1918,7 +1918,7 @@ export async function deleteMediaRequestAction(requestId: string) {
         const req = await prisma.mediaRequest.findUnique({ where: { id: requestId } });
         if (!req) return { success: true, message: "Request already deleted." };
 
-        const isAdmin = session.role === "ADMIN" || session.role === "SUPER_USER";
+        const isAdmin = session.role === "ADMIN";
         if (!isAdmin && req.requestedByUsername !== session.username) {
             throw new Error("Unauthorized to delete this request");
         }
@@ -1980,7 +1980,7 @@ export async function bulkDeleteMediaRequestsAction(requestIds: string[]) {
         }
 
         const session = await verifyAuth();
-        const isAdmin = session.role === "ADMIN" || session.role === "SUPER_USER";
+        const isAdmin = session.role === "ADMIN";
 
         const targets = await prisma.mediaRequest.findMany({
             where: {

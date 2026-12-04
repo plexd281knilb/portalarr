@@ -24,7 +24,7 @@ export default async function DiscoverPage(props: {
     if (session && (session.status === "EXPIRED" || session.status === "PENDING" || session.status === "REJECTED" || session.status === "SUSPENDED")) {
         redirect("/pending");
     }
-    const isAdmin = session?.role === "ADMIN" || session?.role === "SUPER_USER";
+    const isAdmin = session?.role === "ADMIN";
     const searchParams = props.searchParams ? await props.searchParams : {};
     const tabParam = (searchParams.tab || "").toLowerCase();
     const sectionParam = (searchParams.section || "").toLowerCase();

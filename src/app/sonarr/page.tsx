@@ -27,6 +27,7 @@ export default async function SonarrPage() {
         <SonarrClient
             initialInstances={res.success && Array.isArray(res.data) ? res.data : undefined}
             initialInstancesError={!res.success ? (res.error || "Failed to load Sonarr instances.") : undefined}
+            isAdmin={user.role === "ADMIN"}
         />
     );
 }

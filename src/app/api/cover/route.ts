@@ -202,7 +202,7 @@ export async function GET(req: NextRequest) {
 
         if (bookReq) {
             const isRequester = Boolean(bookReq.requestedBy && dbUser.username && bookReq.requestedBy.toLowerCase() === dbUser.username.toLowerCase());
-            if (role !== "ADMIN" && role !== "SUPER_USER" && !isRequester) {
+            if (role !== "ADMIN" && !isRequester) {
                 return new NextResponse("Access Denied", { status: 403 });
             }
         }
