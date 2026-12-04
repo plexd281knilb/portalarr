@@ -1291,6 +1291,16 @@ async function runTestSuite() {
             ) {
                 throw new Error("Expected yearly renewal notice without referral credits to omit empty referral/net-due rows and use Payment Note / Memo");
             }
+            if (
+                !renderedNoCreditYearly.html.includes("$180.00/year") ||
+                !renderedNoCreditYearly.html.includes("$15.00/month") ||
+                !renderedNoCreditYearly.html.includes("$2.50/month") ||
+                !renderedNoCreditYearly.html.includes("$30.00/year") ||
+                !renderedNoCreditYearly.html.includes("In order to continue") ||
+                /auto-renewal|cancel/i.test(renderedNoCreditYearly.html)
+            ) {
+                throw new Error("Expected yearly renewal notice to show polite wording, annual-vs-monthly savings ($2.50/mo, $30.00/yr), and no auto-renewal/cancel language");
+            }
             const withCreditRows = buildReferralCreditEmailRows(bonusOnlySummary, "$165.00");
             const renderedWithCreditYearly = await renderEmailTemplate("subscription_renewal_reminder_yearly", {
                 username: "bonus_only",
@@ -1324,6 +1334,14 @@ async function runTestSuite() {
             if (renderedMonthlyReminder.html.includes("Reconciliation Memo") || !renderedMonthlyReminder.html.includes("Payment Note / Memo:")) {
                 throw new Error("Expected monthly renewal reminder to use Payment Note / Memo");
             }
+            if (
+                !renderedMonthlyReminder.html.includes("$180.00/year") ||
+                !renderedMonthlyReminder.html.includes("$2.50/month") ||
+                !renderedMonthlyReminder.html.includes("In order to continue") ||
+                /auto-renewal|cancel/i.test(renderedMonthlyReminder.html)
+            ) {
+                throw new Error("Expected monthly renewal reminder to show polite wording, annual savings comparison, and no auto-renewal/cancel language");
+            }
 
             const renderedPaymentReceipt = await renderEmailTemplate("payment_received", {
                 username: "krismo4",
@@ -1337,9 +1355,18 @@ async function runTestSuite() {
             if (
                 !renderedPaymentReceipt.html.includes("Your Full Membership Perks:") ||
                 !renderedPaymentReceipt.html.includes("Unlimited Streaming:") ||
-                !renderedPaymentReceipt.html.includes("Digital Ebook & Audiobook Library:")
+                !renderedPaymentReceipt.html.includes("Digital Ebook &amp; Audiobook Library:")
             ) {
                 throw new Error("Expected payment_received email to include streamlined 2-item Your Full Membership Perks section");
+            }
+            if (
+                renderedPaymentReceipt.html.includes("🎬") ||
+                renderedPaymentReceipt.html.includes("📚") ||
+                !renderedPaymentReceipt.html.includes("View Billing &amp; Payment History") ||
+                renderedPaymentReceipt.html.includes("Open Dashboard &rarr;") ||
+                !renderedPaymentReceipt.html.includes("VENMO-76260-180")
+            ) {
+                throw new Error("Expected payment_received email to omit emojis, avoid duplicate Open Dashboard CTA, and highlight transaction ID");
             }
             if (
                 renderedPaymentReceipt.html.includes("Dedicated Kids & Living Room Profiles") ||
@@ -1412,7 +1439,7 @@ async function runTestSuite() {
                 if (
                     !updatedPayload1.html.includes("Your Full Membership Perks:") ||
                     !updatedPayload1.html.includes("Unlimited Streaming:") ||
-                    !updatedPayload1.html.includes("Digital Ebook & Audiobook Library:") ||
+                    !updatedPayload1.html.includes("Digital Ebook &amp; Audiobook Library:") ||
                     updatedPayload1.html.includes("Dedicated Kids & Living Room Profiles") ||
                     updatedPayload1.html.includes("Priority Bandwidth") ||
                     updatedPayload1.html.includes("Referral Rewards:") ||
@@ -4202,15 +4229,33 @@ async function runTestSuite() {
                 throw new Error("new_site_launch missing inline Open Dashboard button under login section");
             }
 
-            // Test layout deduplication: inline dashboard button prevents duplicate footer button
+            // Test layout deduplication: inline dashboard button or primary email CTA prevents duplicate footer button
             const customLayoutHtml = wrapInPortalarrEmailLayout({
                 title: "Custom Inline Layout",
                 contentHtml: '<div class="open-dashboard-btn">Open Dashboard</div>',
+                previewText: "Short email preview line",
                 appUrl: "https://home.domshomelab.com"
             });
             const occurrences = (customLayoutHtml.match(/Open Dashboard/g) || []).length;
             if (occurrences !== 1) {
                 throw new Error(`wrapInPortalarrEmailLayout should not duplicate Open Dashboard button when present inline (found ${occurrences} occurrences)`);
+            }
+            if (
+                !customLayoutHtml.includes("email-preheader") ||
+                !customLayoutHtml.includes("Short email preview line") ||
+                !customLayoutHtml.includes("not spam") ||
+                !customLayoutHtml.includes("Account Settings") ||
+                !customLayoutHtml.includes("Add it here")
+            ) {
+                throw new Error("wrapInPortalarrEmailLayout missing preheader or standard 3-part closing footer");
+            }
+            const singleCtaLayoutHtml = wrapInPortalarrEmailLayout({
+                title: "Single CTA Layout",
+                contentHtml: '<a href="https://home.domshomelab.com/profile" class="email-cta-btn">View Payment Options</a>',
+                appUrl: "https://home.domshomelab.com"
+            });
+            if (singleCtaLayoutHtml.includes("Open Dashboard &rarr;")) {
+                throw new Error("wrapInPortalarrEmailLayout must suppress footer Open Dashboard button when primary email-cta-btn exists");
             }
 
             // 6b. Cross-platform email compatibility & dark/light/Outlook/preview parity checks
