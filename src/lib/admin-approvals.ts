@@ -123,8 +123,8 @@ export async function notifyAdminsOnPendingApproval(approval: {
             // Find all active administrators with valid email addresses
             const admins = await prisma.user.findMany({
                 where: {
-                    role: { in: ["ADMIN", "SUPER_USER"] },
-                    status: { in: ["APPROVED", "TRIAL"] },
+                    role: "ADMIN",
+                    status: "APPROVED",
                     email: { not: "" }
                 },
                 select: { id: true, email: true, username: true }
