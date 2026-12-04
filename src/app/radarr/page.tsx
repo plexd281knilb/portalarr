@@ -27,6 +27,7 @@ export default async function RadarrPage() {
         <RadarrClient
             initialInstances={res.success && Array.isArray(res.data) ? res.data : undefined}
             initialInstancesError={!res.success ? (res.error || "Failed to load Radarr instances.") : undefined}
+            isAdmin={user.role === "ADMIN"}
         />
     );
 }

@@ -225,8 +225,8 @@ export async function prewarmUserSession(user: {
         } catch (e) {}
     })());
 
-    // 8. Admin / Super User Extra Prewarming
-    if (userRole === "ADMIN" || userRole === "SUPER_USER") {
+    // 8. Admin Extra Prewarming
+    if (userRole === "ADMIN") {
         tasks.push((async () => {
             try {
                 const { getAdminDetailedStreamsAction } = await import("@/app/actions");

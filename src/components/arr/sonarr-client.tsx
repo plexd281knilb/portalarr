@@ -75,7 +75,7 @@ export function formatBytes(bytes: number, decimals = 2) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 }
 
-export default function SonarrClient({ initialInstances, initialInstancesError }: { initialInstances?: any[]; initialInstancesError?: string } = {}) {
+export default function SonarrClient({ initialInstances, initialInstancesError, isAdmin = false }: { initialInstances?: any[]; initialInstancesError?: string; isAdmin?: boolean } = {}) {
   const hasInitial = Array.isArray(initialInstances);
   const [instances, setInstances] = useState<any[]>(initialInstances || []);
   const [selectedAppId, setSelectedAppId] = useState<string>(initialInstances?.[0]?.id || "");
@@ -1188,16 +1188,18 @@ export default function SonarrClient({ initialInstances, initialInstancesError }
                                 )}
                                 Search
                               </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 w-7 p-0 border-border/60 hover:bg-red-500/10 hover:border-red-500/40 text-muted-foreground hover:text-red-700 dark:hover:text-red-400 transition-all duration-200 shrink-0"
-                                title="Delete Series"
-                                disabled={modifyingId === series.id}
-                                onClick={() => openDeleteSeriesDialog(series)}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
+                              {isAdmin && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 w-7 p-0 border-border/60 hover:bg-red-500/10 hover:border-red-500/40 text-muted-foreground hover:text-red-700 dark:hover:text-red-400 transition-all duration-200 shrink-0"
+                                  title="Delete Series"
+                                  disabled={modifyingId === series.id}
+                                  onClick={() => openDeleteSeriesDialog(series)}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1385,20 +1387,22 @@ export default function SonarrClient({ initialInstances, initialInstancesError }
                             )}
                             Force Import
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 w-8 p-0 border-border/60 hover:bg-red-500/10 hover:border-red-500/40 text-muted-foreground hover:text-red-700 dark:hover:text-red-400 transition-all duration-200"
-                            title="Cancel & Remove Download"
-                            disabled={deletingQueueId === item.id}
-                            onClick={() => handleDeleteQueueItem(item)}
-                          >
-                            {deletingQueueId === item.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-3.5 w-3.5" />
-                            )}
-                          </Button>
+                          {isAdmin && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 w-8 p-0 border-border/60 hover:bg-red-500/10 hover:border-red-500/40 text-muted-foreground hover:text-red-700 dark:hover:text-red-400 transition-all duration-200"
+                              title="Cancel & Remove Download"
+                              disabled={deletingQueueId === item.id}
+                              onClick={() => handleDeleteQueueItem(item)}
+                            >
+                              {deletingQueueId === item.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          )}
                         </div>
                       </div>
                     );

@@ -34,9 +34,17 @@ async function verifySuperUserOrAdmin() {
     return session;
 }
 
+async function verifyAdminOnly() {
+    const session = await verifyUser();
+    if (!session || session.role !== "ADMIN") {
+        throw new Error("Unauthorized: Admin access required");
+    }
+    return session;
+}
+
 export async function testArrConfig(url: string, apiKey: string) {
     try {
-        await verifySuperUserOrAdmin();
+        await verifyAdminOnly();
         const base = getCleanArrBase(url);
         const cleanKey = (apiKey || "").trim();
 
@@ -171,7 +179,7 @@ export async function getArrProfilesAndFolders(appId: string, type?: "radarr" | 
     }
 }
 
-export async function getArrAppById(appId: string, type: "radarr" | "sonarr") {
+async function getArrAppById(appId: string, type: "radarr" | "sonarr") {
     const session = await verifySuperUserOrAdmin();
     if (!appId || appId === "none") {
         throw new Error("Invalid instance ID");
@@ -301,6 +309,7 @@ export async function deleteRadarrMovie(
     addImportExclusion: boolean = false
 ) {
     try {
+        await verifyAdminOnly();
         const app = await getArrAppById(appId, "radarr");
         return await arrApiDelete(app, `/api/v3/movie/${movieId}?deleteFiles=${deleteFiles}&addImportExclusion=${addImportExclusion}`);
     } catch (e: any) {
@@ -351,6 +360,7 @@ export async function deleteRadarrQueueItem(
     blocklist: boolean = false
 ) {
     try {
+        await verifyAdminOnly();
         const app = await getArrAppById(appId, "radarr");
         return await arrApiDelete(app, `/api/v3/queue/${queueId}?removeFromClient=${removeFromClient}&blocklist=${blocklist}`);
     } catch (e: any) {
@@ -476,6 +486,7 @@ export async function deleteSonarrSeries(
     addImportListExclusion: boolean = false
 ) {
     try {
+        await verifyAdminOnly();
         const app = await getArrAppById(appId, "sonarr");
         return await arrApiDelete(app, `/api/v3/series/${seriesId}?deleteFiles=${deleteFiles}&addImportListExclusion=${addImportListExclusion}`);
     } catch (e: any) {
@@ -550,6 +561,7 @@ export async function deleteSonarrQueueItem(
     blocklist: boolean = false
 ) {
     try {
+        await verifyAdminOnly();
         const app = await getArrAppById(appId, "sonarr");
         return await arrApiDelete(app, `/api/v3/queue/${queueId}?removeFromClient=${removeFromClient}&blocklist=${blocklist}`);
     } catch (e: any) {

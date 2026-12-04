@@ -73,7 +73,7 @@ export function formatBytes(bytes: number, decimals = 2) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 }
 
-export default function RadarrClient({ initialInstances, initialInstancesError }: { initialInstances?: any[]; initialInstancesError?: string } = {}) {
+export default function RadarrClient({ initialInstances, initialInstancesError, isAdmin = false }: { initialInstances?: any[]; initialInstancesError?: string; isAdmin?: boolean } = {}) {
   const hasInitial = Array.isArray(initialInstances);
   const [instances, setInstances] = useState<any[]>(initialInstances || []);
   const [selectedAppId, setSelectedAppId] = useState<string>(initialInstances?.[0]?.id || "");
@@ -1124,15 +1124,17 @@ export default function RadarrClient({ initialInstances, initialInstancesError }
                                 <Search className="h-3 w-3 mr-1 shrink-0" /> Releases
                               </Button>
 
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 w-7 p-0 text-muted-foreground hover:text-red-700 dark:hover:text-red-400 hover:bg-red-500/10 shrink-0 transition-all duration-200"
-                                onClick={() => openDeleteMovieDialog(movie)}
-                                title={`Delete "${movie.title}" from Radarr`}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
+                              {isAdmin && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 w-7 p-0 text-muted-foreground hover:text-red-700 dark:hover:text-red-400 hover:bg-red-500/10 shrink-0 transition-all duration-200"
+                                  onClick={() => openDeleteMovieDialog(movie)}
+                                  title={`Delete "${movie.title}" from Radarr`}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1302,20 +1304,22 @@ export default function RadarrClient({ initialInstances, initialInstancesError }
                             )}
                             Force Import
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-8 w-8 p-0 text-muted-foreground hover:text-red-700 dark:hover:text-red-400 hover:bg-red-500/10 shrink-0 transition-all duration-200"
-                            onClick={() => handleDeleteQueueItem(item)}
-                            disabled={deletingQueueId === item.id}
-                            title="Cancel and remove from queue"
-                          >
-                            {deletingQueueId === item.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-3.5 w-3.5" />
-                            )}
-                          </Button>
+                          {isAdmin && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 w-8 p-0 text-muted-foreground hover:text-red-700 dark:hover:text-red-400 hover:bg-red-500/10 shrink-0 transition-all duration-200"
+                              onClick={() => handleDeleteQueueItem(item)}
+                              disabled={deletingQueueId === item.id}
+                              title="Cancel and remove from queue"
+                            >
+                              {deletingQueueId === item.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          )}
                         </div>
                       </div>
                     );
