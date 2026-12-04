@@ -4,6 +4,7 @@ import { getAppUrl } from "@/lib/app-url";
 import { escapeHtml } from "@/lib/security";
 import {
     renderEmailTemplate,
+    buildRenewalSavingsVars,
     getDefaultEmailTemplate,
     resolveSenderAddress,
     resolveEmailProviderConfig,
@@ -258,6 +259,7 @@ export async function restageApprovalEmail(
                     daysRemaining: daysRemainingVal,
                     renewalDate: renewalDateStr,
                     basePrice: isYearly ? `$${yearlyPrice.toFixed(2)} / year` : `$${monthlyPrice.toFixed(2)} / month`,
+                    ...buildRenewalSavingsVars(yearlyPrice, monthlyPrice),
                     referralDiscountText,
                     amountDue: amountDueStr,
                     referralCreditRows,
@@ -321,11 +323,14 @@ export async function restageApprovalEmail(
         </tr>`
                         : "";
 
+                const fallbackYearly = settings?.yearlyPrice || 180;
+                const fallbackMonthly = settings?.monthlyPrice || 17.50;
                 resolvedVariables = {
                     username,
                     daysRemaining: htmlDaysMatch || (isYearly ? "30" : "3"),
                     renewalDate,
                     basePrice,
+                    ...buildRenewalSavingsVars(fallbackYearly, fallbackMonthly),
                     referralDiscountText: hasRealReferralCredit ? rawReferralRewards : "$0.00",
                     amountDue,
                     referralCreditRows,
@@ -405,6 +410,7 @@ export async function restageApprovalEmail(
                 periodGranted,
                 validUntil,
                 transactionId,
+                billingUrl: `${appUrl}/profile`,
                 appUrl,
                 loginUrl: `${appUrl}/login`,
             };

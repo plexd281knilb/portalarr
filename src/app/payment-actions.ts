@@ -1378,7 +1378,7 @@ export async function sendSubscriptionRenewalRemindersInternal(options?: {
     const monthlyPrice = settings.monthlyPrice || 17.50;
     const { getAppUrl } = await import("@/lib/app-url");
     const appUrl = await getAppUrl();
-    const { renderEmailTemplate } = await import("@/lib/email-templates");
+    const { renderEmailTemplate, buildRenewalSavingsVars } = await import("@/lib/email-templates");
     const { sendOrQueueEmail } = await import("@/lib/email-dispatcher");
     const { buildReferralCreditEmailRows, calculateUserRenewalSummary, formatReferralDiscountText } = await import("@/lib/referral-rewards");
     const { 
@@ -1520,6 +1520,7 @@ export async function sendSubscriptionRenewalRemindersInternal(options?: {
                     daysRemaining: String(daysRemaining),
                     renewalDate: renewalDateStr,
                     basePrice: isYearly ? `$${memberYearlyPrice.toFixed(2)} / year` : `$${memberMonthlyPrice.toFixed(2)} / month`,
+                    ...buildRenewalSavingsVars(memberYearlyPrice, memberMonthlyPrice),
                     referralDiscountText,
                     amountDue: netAmountDue,
                     referralCreditRows,

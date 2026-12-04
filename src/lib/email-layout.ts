@@ -187,12 +187,14 @@ export function buildDarkModeEmailRules(prefix: string): string {
 export function wrapInPortalarrEmailLayout(options: {
     title: string;
     contentHtml: string;
+    previewText?: string;
     appUrl?: string;
     portalName?: string;
     serverName?: string;
     actionButton?: { text: string; url: string; color?: string };
 }): string {
     const appUrl = sanitizeHttpUrl(options.appUrl) || options.appUrl || "https://home.domshomelab.com";
+    const profileUrl = `${appUrl.replace(/\/+$/, "")}/profile`;
     const portalName = options.portalName || "DomsHomeLab";
     const serverName = options.serverName || "d281knilb";
     const currentYear = new Date().getFullYear();
@@ -201,6 +203,7 @@ export function wrapInPortalarrEmailLayout(options: {
         : escapeHtml(portalName.toUpperCase());
 
     const safeTitle = escapeHtml(options.title);
+    const safePreviewText = options.previewText?.trim() ? escapeHtml(options.previewText.trim()) : "";
     const safeActionUrl = options.actionButton ? (sanitizeHttpUrl(options.actionButton.url) || options.actionButton.url) : "";
 
     return `
@@ -271,6 +274,11 @@ export function wrapInPortalarrEmailLayout(options: {
     </style>
 </head>
 <body class="email-preview-root" bgcolor="#f1f5f9" style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
+    ${safePreviewText ? `
+    <div class="email-preheader" style="display: none; font-size: 1px; color: #f1f5f9; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden; mso-hide: all;">
+        ${safePreviewText}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+    </div>
+    ` : ""}
     <!--[if mso]>
     <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:600px;">
     <tr>
@@ -303,13 +311,16 @@ export function wrapInPortalarrEmailLayout(options: {
                 </div>
             ` : ""}
 
-            <!-- Safe Sender Delivery Notice -->
+            <!-- Safe Sender & Preferences Footer -->
             <div class="safe-sender-box" style="margin: 28px 0 16px 0; padding: 14px 16px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #6366f1; border-radius: 8px; font-size: 12px; line-height: 1.55; color: #475569;">
                 <div class="safe-sender-title" style="font-weight: 700; color: #1e293b; margin-bottom: 4px;">
-                    <span>Note from Dominic:</span>
+                    <span>Email Delivery &amp; Preferences:</span>
+                </div>
+                <div style="margin: 0 0 6px 0;">
+                    Please mark this email as <strong>not spam</strong> (or add <strong>domshomelab.com</strong> to your contacts) so you don&rsquo;t miss any important emails.
                 </div>
                 <div style="margin: 0;">
-                    To ensure you receive media request alerts, library updates, and account notifications, please add this sender to your contacts or mark emails from <strong>domshomelab.com</strong> as trusted.
+                    Access your <a href="${escapeHtml(profileUrl)}" class="email-link" style="color: #4f46e5; font-weight: 600; text-decoration: underline;">Account Settings</a> to customize which emails you receive. Have another email address you want these sent to? <a href="${escapeHtml(profileUrl)}" class="email-link" style="color: #4f46e5; font-weight: 600; text-decoration: underline;">Add it here</a>.
                 </div>
             </div>
 
@@ -320,7 +331,7 @@ export function wrapInPortalarrEmailLayout(options: {
                 <p class="email-footer-text" style="margin: 0 0 10px 0; font-weight: 600; color: #475569;">
                     ${escapeHtml(portalName)} &bull; ${escapeHtml(serverName)} Media Server
                 </p>
-                ${!options.contentHtml.includes("Open Dashboard") && !options.contentHtml.includes("open-dashboard-btn") ? `
+                ${!options.actionButton && !options.contentHtml.includes("Open Dashboard") && !options.contentHtml.includes("open-dashboard-btn") && !options.contentHtml.includes("email-cta-btn") ? `
                 <div style="margin: 8px 0 12px 0;">
                     <a href="${escapeHtml(appUrl)}" class="open-dashboard-btn" style="background-color: #4f46e5; color: #ffffff !important; text-decoration: none; font-weight: 700; font-size: 12px; padding: 8px 18px; border-radius: 6px; display: inline-block;">
                         Open Dashboard &rarr;

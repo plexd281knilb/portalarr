@@ -1140,6 +1140,7 @@ export async function applySubscriptionForPayment(user: any, payment: ScrapedPay
                         periodGranted: periodGrantedText,
                         validUntil: validUntilFormatted,
                         transactionId: payment.externalTxId || payment.emailUid || "N/A",
+                        billingUrl: `${appUrl}/profile`,
                         appUrl,
                         loginUrl: `${appUrl}/login`
                     });
@@ -1244,11 +1245,13 @@ export async function applySubscriptionForPayment(user: any, payment: ScrapedPay
 
                 let yearlyOptionNote = "";
                 if (isPartialMonthly) {
-                    const avgMonthlyVal = (thresholdResult.targetYearlyPrice / 12).toFixed(2);
+                    const avgMonthlyNum = thresholdResult.targetYearlyPrice / 12;
+                    const avgMonthlyVal = avgMonthlyNum.toFixed(2);
+                    const monthlySavingsVal = Math.max(0, thresholdResult.targetMonthlyPrice - avgMonthlyNum).toFixed(2);
                     yearlyOptionNote = `
 <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #10b981; padding: 14px; border-radius: 6px; margin: 20px 0;">
     <p style="margin: 0; color: #166534; font-size: 13px;">
-        💡 <strong>Prefer the discounted Annual Plan?</strong> The annual membership is $${thresholdResult.targetYearlyPrice.toFixed(2)}/year (averaging only $${avgMonthlyVal}/mo). If you'd like to unlock a full year of access instead, you can send in the remaining <strong>$${thresholdResult.yearlyShortfall.toFixed(2)}</strong> ($${thresholdResult.targetYearlyPrice.toFixed(2)} - $${thresholdResult.totalCredit.toFixed(2)}).
+        <strong>Prefer the discounted Annual Plan?</strong> The annual plan is $${thresholdResult.targetYearlyPrice.toFixed(2)}/year ($${avgMonthlyVal}/month), saving you $${monthlySavingsVal}/month over the $${thresholdResult.targetMonthlyPrice.toFixed(2)}/month rate. In order to start a full year instead, you can send the remaining <strong>$${thresholdResult.yearlyShortfall.toFixed(2)}</strong> ($${thresholdResult.targetYearlyPrice.toFixed(2)} - $${thresholdResult.totalCredit.toFixed(2)}).
     </p>
 </div>`;
                 }

@@ -294,8 +294,34 @@ export interface EmailTemplateDefinition {
     category: "AUTH" | "REQUESTS" | "SUPPORT" | "KINDLE" | "TRIALS" | "PAYMENTS" | string;
     senderCategory?: SenderCategory;
     defaultSubject: string;
+    defaultPreviewText?: string;
     defaultBody: string;
     variables: TemplateVariableInfo[];
+}
+
+export function buildRenewalSavingsVars(
+    yearlyPrice: number,
+    monthlyPrice: number
+): {
+    yearlyPrice: string;
+    monthlyPrice: string;
+    annualMonthlyRate: string;
+    annualMonthlySavings: string;
+    annualSavings: string;
+} {
+    const safeYearly = Number.isFinite(yearlyPrice) && yearlyPrice > 0 ? yearlyPrice : 180;
+    const safeMonthly = Number.isFinite(monthlyPrice) && monthlyPrice > 0 ? monthlyPrice : 17.5;
+    const annualMonthlyRateNum = safeYearly / 12;
+    const annualMonthlySavingsNum = Math.max(0, safeMonthly - annualMonthlyRateNum);
+    const annualSavingsNum = Math.max(0, safeMonthly * 12 - safeYearly);
+
+    return {
+        yearlyPrice: `$${safeYearly.toFixed(2)}`,
+        monthlyPrice: `$${safeMonthly.toFixed(2)}`,
+        annualMonthlyRate: `$${annualMonthlyRateNum.toFixed(2)}`,
+        annualMonthlySavings: `$${annualMonthlySavingsNum.toFixed(2)}`,
+        annualSavings: `$${annualSavingsNum.toFixed(2)}`,
+    };
 }
 
 export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
@@ -681,24 +707,26 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     {
         id: "trial_expiring_soon",
         name: "Trial Expiring Soon Reminder",
-        description: "Sent to trial users a few days before their trial expires reminding them to renew or upgrade their access.",
+        description: "Sent to trial users a few days before their trial expires reminding them of their upcoming renewal.",
         triggerEvent: "Triggered automatically daily at 6:00 PM CST when an active trial has 3 or fewer calendar days remaining before expiration.",
         category: "TRIALS",
         defaultSubject: "Your DomsHomeLab Trial Ends Soon ({daysRemaining} days left)",
-        defaultBody: `<h2>Your Free Trial is Ending Soon</h2>
+        defaultPreviewText: "Your DomsHomeLab trial ends on {expirationDate} ({daysRemaining} days left).",
+        defaultBody: `<h2>Your Free Trial Is Ending Soon</h2>
 <p>Hi <strong>{username}</strong>,</p>
-<p>I hope you've been enjoying DomsHomeLab (d281knilb)! Just a quick heads up that your free trial access is scheduled to expire on <strong>{expirationDate}</strong> (in {daysRemaining} days).</p>
+<p>I hope you have been enjoying DomsHomeLab (d281knilb). Your free trial is scheduled to expire on <strong>{expirationDate}</strong> (in {daysRemaining} days).</p>
 
 <div style="background-color: #fefce8; border: 1px solid #fef08a; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <p style="margin: 0; font-size: 14px; color: #854d0e;">
-        To maintain uninterrupted access to your Plex media libraries and unlock full membership perks (dedicated Kids profiles, full digital Ebook & Audiobook library, and Send-to-Kindle), upgrade your account today!
+        In order to continue your access to Plex media libraries, ebooks, and audiobooks, you can choose a Monthly or Annual plan anytime from your billing page.
     </p>
 </div>
 
 <div style="text-align: center; margin: 28px 0;">
-    <a href="{renewUrl}" style="background-color: #b45309; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Upgrade to Full Membership</a>
+    <a href="{renewUrl}" class="email-cta-btn" style="background-color: #b45309; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Membership Options</a>
 </div>
-<p style="font-size: 13px; color: #475569;">If you have any questions or need an extension, feel free to reach out to the server admin.</p>`,
+<p style="font-size: 13px; color: #475569;">If you have any questions or need an extension, feel free to reply or open a ticket in the portal.</p>
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thanks,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Username of user", sampleValue: "jordan_reader" },
             { key: "{email}", description: "Email address of user", sampleValue: "jordan@example.com" },
@@ -715,16 +743,17 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         triggerEvent: "Triggered automatically when a trial expires beyond the grace period (or immediately when an administrator approves the staged expiration revocation in the Approval Queue).",
         category: "TRIALS",
         defaultSubject: "Your DomsHomeLab Trial Has Ended",
+        defaultPreviewText: "Your DomsHomeLab trial ended on {expirationDate}. Reactivate anytime.",
         defaultBody: `<h2>Your Trial Period Has Ended</h2>
 <p>Hi <strong>{username}</strong>,</p>
-<p>Your free trial access for DomsHomeLab (d281knilb) concluded on <strong>{expirationDate}</strong>. Your media and Plex library access has been temporarily paused.</p>
+<p>Your free trial for DomsHomeLab (d281knilb) ended on <strong>{expirationDate}</strong>. Your Plex library access has been temporarily paused.</p>
 
-<p>Your account, bookmarks, and request history remain safely saved. You can reactivate your account at any time by upgrading to full access.</p>
+<p>Your account, bookmarks, and request history remain saved. In order to restore access, you can upgrade to Full Membership anytime on your billing page.</p>
 
 <div style="text-align: center; margin: 28px 0;">
-    <a href="{renewUrl}" style="background-color: #d97706; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Reactivate &amp; Upgrade Account</a>
+    <a href="{renewUrl}" class="email-cta-btn" style="background-color: #d97706; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Membership Options</a>
 </div>
-<p style="font-size: 13px; color: #475569;">Thank you for trying DomsHomeLab! If you have any feedback or questions, let me know.</p>`,
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thanks,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Username of user", sampleValue: "jordan_reader" },
             { key: "{email}", description: "Email address of user", sampleValue: "jordan@example.com" },
@@ -740,16 +769,18 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         triggerEvent: "Triggered automatically when a paid member's subscription concludes beyond the grace period (or immediately when an administrator approves the staged expiration revocation in the Approval Queue).",
         category: "PAYMENTS",
         defaultSubject: "Your DomsHomeLab Membership Has Expired",
+        defaultPreviewText: "Your DomsHomeLab membership expired on {expirationDate}. View renewal options.",
         defaultBody: `<h2>Your Membership Has Expired</h2>
 <p>Hi <strong>{username}</strong>,</p>
-<p>Your DomsHomeLab (d281knilb) membership expired on <strong>{expirationDate}</strong>, and your Plex library access has been temporarily paused.</p>
+<p>Your DomsHomeLab (d281knilb) membership ended on <strong>{expirationDate}</strong>, and your Plex library access is temporarily paused.</p>
 
-<p>Your account, watch history, bookmarks, and request history remain safely saved. You can restore your full access at any time by submitting a renewal payment on your profile billing page.</p>
+<p>Your watch history, bookmarks, and request history remain safely saved. In order to restore access, you can send a renewal payment anytime from your billing page.</p>
 
 <div style="text-align: center; margin: 28px 0;">
-    <a href="{renewUrl}" style="background-color: #d97706; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Renew Membership &amp; Restore Access</a>
+    <a href="{renewUrl}" class="email-cta-btn" style="background-color: #d97706; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Payment Options</a>
 </div>
-<p style="font-size: 13px; color: #475569;">If you have already sent a payment or have any questions about your billing cycle, reply or reach out to the server admin.</p>`,
+<p style="font-size: 13px; color: #475569;">If you have already sent a payment or have billing questions, just reply to this email.</p>
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thanks,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Username of member", sampleValue: "jordan_reader" },
             { key: "{email}", description: "Email address of member", sampleValue: "jordan@example.com" },
@@ -765,9 +796,10 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         triggerEvent: "Triggered when a user upgrades from a trial to Full Membership (Annual, Monthly, Rest-of-Year, or Permanent Pass), or when an administrator activates their full membership in Access Control.",
         category: "TRIALS",
         defaultSubject: "Welcome to Full Membership on DomsHomeLab",
+        defaultPreviewText: "Your {planName} membership on DomsHomeLab is active through {validUntil}.",
         defaultBody: `<h2>Full Membership Activated</h2>
 <p>Hi <strong>{username}</strong>,</p>
-<p>Congratulations! Your account has been upgraded to <strong>{planName}</strong>. You now have full, uninterrupted access to all media libraries on d281knilb and all premium perks.</p>
+<p>Your account is now upgraded to <strong>{planName}</strong>. You have full access to DomsHomeLab (d281knilb) media libraries and member tools.</p>
 
 <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
@@ -782,18 +814,17 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     </table>
 </div>
 
-<h3 style="color: #0f172a; margin: 20px 0 8px 0;">Your Unlocked Membership Perks:</h3>
+<h3 style="color: #0f172a; margin: 20px 0 8px 0;">Included With Your Membership:</h3>
 <ul style="line-height: 1.7; padding-left: 20px; font-size: 14px; color: #334155;">
-    <li>🎬 <strong>Unlimited Streaming:</strong> Original Studio Quality (4K HDR, Dolby Atmos with zero quality loss).</li>
-    <li>🧒 <strong>Dedicated Kids & Living Room Profiles (Coming Soon):</strong> Child-safe accounts with custom PIN protection and age rating filters.</li>
-    <li>📚 <strong>Digital Ebook & Audiobook Library:</strong> In-browser Kindle Paperwhite reader, Plex audiobook streaming (in-browser player coming soon), & Send-to-Kindle delivery.</li>
-    <li>⚡ <strong>Priority Bandwidth:</strong> High-priority dedicated streaming allocation for smooth playback anywhere.</li>
-    <li>🎁 <strong>Member Referral Rewards:</strong> Share your personal invite link from your profile to earn +1 free month ($15 off annual renewals) per converted friend.</li>
+    <li><strong>Unlimited Streaming:</strong> Original quality playback (4K HDR and Dolby Atmos where available).</li>
+    <li><strong>Digital Ebook &amp; Audiobook Library:</strong> In-browser reader, Plex audiobook access, and Send-to-Kindle delivery.</li>
+    <li><strong>Self-Service Requests &amp; Diagnostics:</strong> Request new movies or TV shows and run quick stream health checks.</li>
 </ul>
 
 <div style="text-align: center; margin: 28px 0;">
-    <a href="{appUrl}" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Open Media Hub</a>
-</div>`,
+    <a href="{appUrl}" class="email-cta-btn" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Open Media Hub</a>
+</div>
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thanks,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Username of user", sampleValue: "jordan_reader" },
             { key: "{email}", description: "Email address of user", sampleValue: "jordan@example.com" },
@@ -809,9 +840,10 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         triggerEvent: "Triggered automatically whenever an incoming payment (Venmo, PayPal, Zelle) is matched and fulfilled by the automated IMAP email scraper or manually attributed by an administrator.",
         category: "PAYMENTS",
         defaultSubject: "Payment Received & Membership Confirmed ({amount})",
+        defaultPreviewText: "We received {amount} on {paymentDate}. Ref: {transactionId}.",
         defaultBody: `<h2>Payment Received</h2>
 <p>Hi <strong>{username}</strong>,</p>
-<p>Thank you for your payment! I have received your payment of <strong>{amount}</strong> via <strong>{provider}</strong> and your DomsHomeLab membership has been updated.</p>
+<p>Thank you for your payment! We received <strong>{amount}</strong> on <strong>{paymentDate}</strong> via <strong>{provider}</strong> (Reference: <code style="background-color: #f1f5f9; color: #0f172a; padding: 1px 5px; border-radius: 4px; font-family: monospace;">{transactionId}</code>), and your DomsHomeLab membership has been updated.</p>
 
 <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
@@ -844,23 +876,25 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <h3 style="color: #0f172a; margin: 20px 0 8px 0;">Your Full Membership Perks:</h3>
 <ul style="line-height: 1.7; padding-left: 20px; font-size: 14px; color: #334155;">
-    <li>🎬 <strong>Unlimited Streaming:</strong> Original Studio Quality (4K HDR, Dolby Atmos with zero quality loss).</li>
-    <li>📚 <strong>Digital Ebook & Audiobook Library:</strong> In-browser Kindle Paperwhite mode, Plex audiobooks, & Send-to-Kindle.</li>
+    <li><strong>Unlimited Streaming:</strong> Original Studio Quality (4K HDR, Dolby Atmos with zero quality loss).</li>
+    <li><strong>Digital Ebook &amp; Audiobook Library:</strong> In-browser Kindle Paperwhite mode, Plex audiobooks, &amp; Send-to-Kindle.</li>
 </ul>
 
 <div style="text-align: center; margin: 28px 0;">
-    <a href="{appUrl}" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">Open DomsHomeLab Dashboard</a>
+    <a href="{billingUrl}" class="email-cta-btn" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Billing &amp; Payment History</a>
 </div>
-<p style="font-size: 13px; color: #475569;">If you have any questions regarding your membership or billing, reply to this email or submit a ticket in the dashboard.</p>`,
+<p style="font-size: 13px; color: #475569;">If you have any questions about your billing or receipt, reply to this email or open a ticket in the portal.</p>
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thank you,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Username of the payer", sampleValue: "jordan_reader" },
             { key: "{email}", description: "Email address of user", sampleValue: "jordan@example.com" },
-            { key: "{amount}", description: "Payment amount received (e.g. 15.00 or 40.16)", sampleValue: "40.16" },
+            { key: "{amount}", description: "Payment amount received (e.g. 15.00 or 40.16)", sampleValue: "$40.16" },
             { key: "{provider}", description: "Payment provider (Venmo, PayPal, Zelle)", sampleValue: "Venmo" },
             { key: "{paymentDate}", description: "Date payment was received", sampleValue: "October 10, 2026" },
             { key: "{periodGranted}", description: "Subscription period granted", sampleValue: "Rest of Year (through Dec 31, 2026)" },
             { key: "{validUntil}", description: "New membership expiration date", sampleValue: "December 31, 2026" },
             { key: "{transactionId}", description: "External transaction ID or reference", sampleValue: "VENMO-TX-984210" },
+            { key: "{billingUrl}", description: "Link to user profile billing & payment history", sampleValue: "https://portal.example.com/profile" },
             { key: "{appUrl}", description: "Base URL of DomsHomeLab", sampleValue: "https://portal.example.com" },
             { key: "{loginUrl}", description: "Direct login link", sampleValue: "https://portal.example.com/login" }
         ]
@@ -872,18 +906,19 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         triggerEvent: "Triggered automatically when an incoming payment is credited to a user's account balance, but remains below the required plan threshold (e.g. $15 or $16 sent for a $17.50 monthly plan, or $175 sent for a $180 annual plan).",
         category: "PAYMENTS",
         defaultSubject: "Payment Received: {amountPaid} Credited ({shortfall} Remaining for {planType})",
-        defaultBody: `<h2>Payment Received & Credited to Your Balance</h2>
+        defaultPreviewText: "We credited {amountPaid} to your balance. {shortfall} remains for {planType}.",
+        defaultBody: `<h2>Payment Received &amp; Credited to Your Balance</h2>
 <p>Hi <strong>{username}</strong>,</p>
-<p>Thank you! I received your payment of <strong>{amountPaid}</strong> via <strong>{provider}</strong> on {paymentDate}.</p>
-<p>Your payment has been credited to your DomsHomeLab account balance. Your current available balance is <strong>{accountCredit}</strong>.</p>
+<p>Thank you! We received your payment of <strong>{amountPaid}</strong> via <strong>{provider}</strong> on {paymentDate}.</p>
+<p>Your payment has been credited to your DomsHomeLab account balance, bringing your available credit to <strong>{accountCredit}</strong>.</p>
 
 <div style="background-color: #fffbeb; border: 1px solid #fef3c7; border-left: 4px solid #f59e0b; padding: 16px; border-radius: 8px; margin: 20px 0;">
     <h3 style="margin-top: 0; color: #b45309; font-size: 15px; font-weight: 700;">Notice: {shortfall} Remaining for {planType}</h3>
     <p style="margin-bottom: 8px; color: #78350f; font-size: 14px;">
-        The current subscription rate for the <strong>{planType}</strong> is <strong>{targetPrice}</strong>.
+        The current rate for the <strong>{planType}</strong> is <strong>{targetPrice}</strong>.
     </p>
     <p style="margin-bottom: 0; color: #78350f; font-size: 14px;">
-        To activate your access for the upcoming cycle, please send in the remaining <strong>{shortfall}</strong>. Once received, your membership will be credited immediately!
+        In order to activate your access for the upcoming cycle, you can send the remaining <strong>{shortfall}</strong> whenever you are ready. Once received, your membership updates automatically.
     </p>
 </div>
 
@@ -914,7 +949,10 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     </table>
 </div>
 
-<p style="font-size: 13px; color: #475569;">You can view your available account credit and payment handles anytime in your <a href="{profileUrl}" style="color: #4f46e5; font-weight: 600; text-decoration: underline;">Account Profile</a>.</p>`,
+<div style="text-align: center; margin: 28px 0;">
+    <a href="{profileUrl}" class="email-cta-btn" style="background-color: #b45309; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Balance &amp; Payment Options</a>
+</div>
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thank you,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Username of the member", sampleValue: "alex_reader" },
             { key: "{amountPaid}", description: "Amount received in the latest transaction", sampleValue: "$15.00" },
@@ -1327,12 +1365,17 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         id: "subscription_renewal_reminder_yearly",
         name: "Annual Membership Renewal Warning (Yearly Plan)",
         description: "Sent to members on the Annual Plan ($180/yr) at multiple milestones (60, 30, 14, 3, and 1 days remaining) so they have advance notice before their annual amount comes due.",
-        triggerEvent: "Triggered automatically daily at 6:00 PM CST at 60, 30, 14, 3, and 1 calendar days before an annual subscription expires, detailing annual rate, referral reward discounts, monthly alternative ($17.50/mo), and payment methods.",
+        triggerEvent: "Triggered automatically daily at 6:00 PM CST at 60, 30, 14, 3, and 1 calendar days before an annual subscription expires, detailing annual rate, referral reward discounts, monthly alternative ($17.50/mo), annual savings, and payment methods.",
         category: "PAYMENTS",
-        defaultSubject: "Annual Membership Renewal Notice: {daysRemaining} Days Left ({amountDue})",
-        defaultBody: `<h2>Annual Membership Renewal Notice</h2>
+        defaultSubject: "Annual Membership Payment Due {renewalDate} ({amountDue})",
+        defaultPreviewText: "Your Annual Plan payment of {amountDue} is due on {renewalDate}.",
+        defaultBody: `<h2>Annual Membership Payment Reminder</h2>
 <p>Hi <strong>{username}</strong>,</p>
-<p>Your annual DomsHomeLab (d281knilb) membership is scheduled for renewal on <strong>{renewalDate}</strong> (<strong>{daysRemaining} days remaining</strong>).</p>
+<p>Your Annual DomsHomeLab (d281knilb) payment of <strong>{amountDue}</strong> is due on <strong>{renewalDate}</strong>, with <strong>{daysRemaining} days</strong> left in your current cycle.</p>
+
+<p style="font-size: 14px; color: #334155; line-height: 1.6;">
+    In order to continue your access without interruption, you can send your payment via <strong>Venmo</strong>, <strong>PayPal</strong>, or <strong>Zelle</strong> and include <code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{paymentMemo}</code> in the memo so it matches your account automatically.
+</p>
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
@@ -1360,19 +1403,24 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     {referralNoticeDetails}
 </p>
 
-<p style="font-size: 13px; color: #475569; line-height: 1.5; margin-top: 16px;">
-    To renew your membership, send your payment via <strong>Venmo</strong>, <strong>PayPal</strong>, or <strong>Zelle</strong> with your username <code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{paymentMemo}</code> in the payment note/memo.
+<p style="font-size: 13.5px; color: #334155; line-height: 1.55;">
+    Paying annually at <strong>{yearlyPrice}/year</strong> ({annualMonthlyRate}/month) saves you <strong>{annualMonthlySavings}/month</strong> ({annualSavings}/year) compared to the {monthlyPrice}/month plan. You can also switch to monthly billing anytime on your billing page if you prefer.
 </p>
 
 <div style="text-align: center; margin: 28px 0;">
-    <a href="{billingUrl}" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Payment QR & Links</a>
+    <a href="{billingUrl}" class="email-cta-btn" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Payment Options</a>
 </div>
-<p style="font-size: 13px; color: #475569;">Thank you for being a valued member of DomsHomeLab!</p>`,
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thanks,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Username of user", sampleValue: "jordan_reader" },
             { key: "{daysRemaining}", description: "Days remaining until expiration", sampleValue: "30" },
             { key: "{renewalDate}", description: "Expiration or renewal date", sampleValue: "January 1, 2027" },
             { key: "{basePrice}", description: "Standard base annual price", sampleValue: "$180.00 / year" },
+            { key: "{yearlyPrice}", description: "Formatted annual rate", sampleValue: "$180.00" },
+            { key: "{monthlyPrice}", description: "Formatted monthly rate", sampleValue: "$17.50" },
+            { key: "{annualMonthlyRate}", description: "Effective monthly rate on the annual plan", sampleValue: "$15.00" },
+            { key: "{annualMonthlySavings}", description: "Monthly savings on the annual plan vs monthly", sampleValue: "$2.50" },
+            { key: "{annualSavings}", description: "Total annual savings vs paying monthly", sampleValue: "$30.00" },
             { key: "{referralDiscountText}", description: "Referral discount summary", sampleValue: "-$15.00 (1 friend referred)" },
             { key: "{amountDue}", description: "Net amount due after referral credits", sampleValue: "$165.00" },
             { key: "{referralCreditRows}", description: "Optional Referral Rewards Earned & Net Amount Due rows (shown only when active referral credits exist)", sampleValue: "<tr class=\"recap-kv-row\"><td class=\"recap-kv-label\" style=\"padding: 6px 0; font-weight: bold; color: #475569;\">Referral Rewards Earned:</td><td class=\"recap-kv-value\" style=\"padding: 6px 0; color: #15803d; font-weight: 700;\">-$15.00 (1 credit: @alex_cinephile)</td></tr><tr class=\"recap-kv-row\"><td class=\"recap-kv-label\" style=\"padding: 6px 0; font-weight: bold; color: #475569;\">Net Amount Due:</td><td class=\"recap-kv-value\" style=\"padding: 6px 0; color: #15803d; font-weight: 800; font-size: 16px;\">$165.00</td></tr>" },
@@ -1387,12 +1435,17 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         id: "subscription_renewal_reminder_monthly",
         name: "Monthly Membership Renewal Warning (Monthly Plan)",
         description: "Sent to members on the Monthly Plan ($17.50/mo) at 7, 3, and 1 days remaining, alerting them of their upcoming monthly payment.",
-        triggerEvent: "Triggered automatically daily at 6:00 PM CST at 7, 3, and 1 calendar days before a monthly subscription renews, detailing renewal amount ($17.50/mo), payment memo, and payment instructions.",
+        triggerEvent: "Triggered automatically daily at 6:00 PM CST at 7, 3, and 1 calendar days before a monthly subscription renews, detailing renewal amount ($17.50/mo), annual savings comparison, payment memo, and payment options.",
         category: "PAYMENTS",
-        defaultSubject: "Monthly Membership Renewal Notice: {daysRemaining} Days Left ({amountDue})",
-        defaultBody: `<h2>Monthly Membership Renewal Notice</h2>
+        defaultSubject: "Monthly Membership Payment Due {renewalDate} ({amountDue})",
+        defaultPreviewText: "Your Monthly Plan payment of {amountDue} is due on {renewalDate}.",
+        defaultBody: `<h2>Monthly Membership Payment Reminder</h2>
 <p>Hi <strong>{username}</strong>,</p>
-<p>Your monthly DomsHomeLab (d281knilb) membership is scheduled for renewal on <strong>{renewalDate}</strong> (<strong>{daysRemaining} days remaining</strong>).</p>
+<p>Your Monthly DomsHomeLab (d281knilb) payment of <strong>{amountDue}</strong> is due on <strong>{renewalDate}</strong>, with <strong>{daysRemaining} days</strong> left in your current cycle.</p>
+
+<p style="font-size: 14px; color: #334155; line-height: 1.6;">
+    In order to continue your access without interruption, you can send your payment via <strong>Venmo</strong>, <strong>PayPal</strong>, or <strong>Zelle</strong> and include <code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{paymentMemo}</code> in the memo so it matches your account automatically.
+</p>
 
 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 18px; border-radius: 8px; margin: 20px 0;">
     <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
@@ -1415,19 +1468,24 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     </table>
 </div>
 
-<p style="font-size: 13px; color: #475569; line-height: 1.5;">
-    To maintain uninterrupted access to your Plex libraries and media downloads, please submit your payment via <strong>Venmo</strong>, <strong>PayPal</strong>, or <strong>Zelle</strong> with your username <code style="background-color: #f1f5f9; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace;">{paymentMemo}</code> in the payment note/memo.
+<p style="font-size: 13.5px; color: #334155; line-height: 1.55;">
+    Want to save on your rate? Switching to the Annual Plan (<strong>{yearlyPrice}/year</strong>, or {annualMonthlyRate}/month) saves you <strong>{annualMonthlySavings}/month</strong> ({annualSavings}/year) compared to the {monthlyPrice}/month plan.
 </p>
 
 <div style="text-align: center; margin: 28px 0;">
-    <a href="{billingUrl}" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Payment QR & Links</a>
+    <a href="{billingUrl}" class="email-cta-btn" style="background-color: #15803d; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">View Payment Options</a>
 </div>
-<p style="font-size: 13px; color: #475569;">Thank you for being a valued member of DomsHomeLab!</p>`,
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thanks,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Username of user", sampleValue: "jordan_reader" },
             { key: "{daysRemaining}", description: "Days remaining until expiration", sampleValue: "3" },
             { key: "{renewalDate}", description: "Expiration or renewal date", sampleValue: "November 1, 2026" },
             { key: "{basePrice}", description: "Standard monthly price", sampleValue: "$17.50 / month" },
+            { key: "{yearlyPrice}", description: "Formatted annual rate", sampleValue: "$180.00" },
+            { key: "{monthlyPrice}", description: "Formatted monthly rate", sampleValue: "$17.50" },
+            { key: "{annualMonthlyRate}", description: "Effective monthly rate on the annual plan", sampleValue: "$15.00" },
+            { key: "{annualMonthlySavings}", description: "Monthly savings on the annual plan vs monthly", sampleValue: "$2.50" },
+            { key: "{annualSavings}", description: "Total annual savings vs paying monthly", sampleValue: "$30.00" },
             { key: "{amountDue}", description: "Net amount due", sampleValue: "$17.50" },
             { key: "{paymentMemo}", description: "Clean payment memo tag (member username)", sampleValue: "jordan_reader" },
             { key: "{billingUrl}", description: "Link to user profile billing section", sampleValue: "https://portal.example.com/profile" },
@@ -1441,13 +1499,12 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         triggerEvent: "Triggered when an administrator dispatches the New Site Launch & Feature Guide broadcast in Email Management (staged in the Admin Approval Queue for review before delivery).",
         category: "BROADCAST",
         defaultSubject: "Welcome to the New DomsHomeLab Portal — Login & Feature Guide",
+        defaultPreviewText: "One centralized DomsHomeLab portal for Plex requests, diagnostics, and books.",
         defaultBody: `<h2 style="margin-top: 0; color: #0f172a;">Welcome to the New DomsHomeLab Portal, {username}!</h2>
 
-<p style="color: #334155; font-size: 14.5px; line-height: 1.6; margin-bottom: 14px;">As our media server and member services have continued to expand, managing multiple bookmarks, navigating separate interfaces, receiving notifications from different tools, and troubleshooting playback issues had become unnecessarily fragmented.</p>
+<p style="color: #334155; font-size: 14.5px; line-height: 1.6; margin-bottom: 14px;">Managing separate bookmarks and tools made it harder to request titles or troubleshoot playback issues. I brought everything together into a single centralized platform: <strong>DomsHomeLab (d281knilb)</strong>.</p>
 
-<p style="color: #334155; font-size: 14.5px; line-height: 1.6; margin-bottom: 14px;">To deliver a smoother, more unified experience for everyone, I have brought all of our tools and services together into a single, centralized platform: <strong>DomsHomeLab (d281knilb)</strong>.</p>
-
-<p style="color: #334155; font-size: 14.5px; line-height: 1.6; margin-bottom: 22px;">DomsHomeLab serves as your new all-in-one home base—providing a streamlined dashboard to request movies and TV series, diagnose and troubleshoot stream issues in real time, explore additions like our Kindle e-book and audiobook library, and customize your notification preferences so you only receive the updates you care about.</p>
+<p style="color: #334155; font-size: 14.5px; line-height: 1.6; margin-bottom: 22px;">From one dashboard you can request movies and shows, diagnose stream issues, read e-books, and customize your email alerts.</p>
 
 <div style="background-color: #eef2ff; background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%); border: 1px solid #c7d2fe; border-left: 4px solid #4f46e5; padding: 18px 20px; border-radius: 10px; margin: 22px 0 24px 0; box-sizing: border-box; word-break: break-word; overflow-wrap: anywhere;">
     <p style="margin: 0 0 10px 0; font-size: 13px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: 0.5px;">How to Log In &amp; Get Started</p>
@@ -1514,7 +1571,8 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
     <p style="margin: 0; font-size: 13.5px; color: #334155; line-height: 1.5;">Link your Discord account in your <a href="{appUrl}/profile" style="color: #4f46e5; font-weight: 600; text-decoration: underline;">profile</a> for instant request notifications and community roles, or open a support ticket anytime at <a href="{appUrl}/tickets" style="color: #4f46e5; text-decoration: none;">Support Tickets</a> if you ever need a hand.</p>
 </div>
 
-<p style="font-size: 13.5px; color: #475569; text-align: center; margin-top: 24px;">Bookmark <strong><a href="{appUrl}" style="color: #4f46e5; text-decoration: none;">{appUrl}</a></strong> on your phone and computer for quick access. Happy streaming &amp; reading!</p>`,
+<p style="font-size: 13.5px; color: #475569; text-align: center; margin-top: 24px;">Bookmark <strong><a href="{appUrl}" style="color: #4f46e5; text-decoration: none;">{appUrl}</a></strong> for quick access.</p>
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thanks,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Recipient's username", sampleValue: "alex_stream" },
             { key: "{email}", description: "Recipient's email address", sampleValue: "alex@example.com" },
@@ -1531,6 +1589,7 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         triggerEvent: "Sent automatically once per year on the Saturday before Thanksgiving at 6:00 PM CST (or manually from Broadcasts / System Schedules) to active non-permanent members with a future renewal due date, staged in the Admin Approval Queue when enabled.",
         category: "BROADCAST",
         defaultSubject: "{portalName} {currentYear} Year in Review — Same Price, {nextYear} Renewal & What's New",
+        defaultPreviewText: "{portalName} {currentYear} recap: same price, {nextYear} due date, and what's new.",
         defaultBody: `<h2 class="email-heading" style="margin-top: 0; color: #0f172a;">Happy Thanksgiving Week, {username}!</h2>
 <p class="email-text" style="color: #334155; font-size: 14.5px; line-height: 1.6; margin-bottom: 16px;">
     Thanks for watching along on <strong>{portalName} (PLEX)</strong> this year! Before the holiday rush kicks in, here's a quick rundown of {nextYear} renewal details, how rates compare elsewhere, and a look at what's new around the server.
@@ -1628,7 +1687,8 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 
 <p class="email-muted" style="font-size: 13.5px; color: #475569; text-align: center; margin-top: 20px; word-break: break-word;">
     Questions or feedback? Hit the <strong>Suggest Fix</strong> button on <a href="{appUrl}" class="email-link" style="color: #2563eb; text-decoration: none; font-weight: 600;">{appUrl}</a> or open a support ticket anytime. Happy Thanksgiving!
-</p>`,
+</p>
+<p style="font-size: 13px; color: #475569; margin-top: 20px;">Thanks,<br /><strong>Dominic</strong><br />{portalName}</p>`,
         variables: [
             { key: "{username}", description: "Recipient's username", sampleValue: "alex_stream" },
             { key: "{portalName}", description: "Portal brand name", sampleValue: "DomsHomeLab" },
@@ -1654,7 +1714,8 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
         triggerEvent: "Triggered when an administrator dispatches a server-wide announcement or broadcast notification in Email Management.",
         category: "BROADCAST",
         defaultSubject: "Server Announcement: {subject}",
-        defaultBody: `<h2>Server Announcement</h2><p>Hi <strong>{username}</strong>,</p><p>{message}</p>`,
+        defaultPreviewText: "{subject} — update from DomsHomeLab.",
+        defaultBody: `<h2>Server Announcement</h2><p>Hi <strong>{username}</strong>,</p><p>{message}</p><p style="font-size: 13px; color: #475569; margin-top: 20px;">Thanks,<br /><strong>Dominic</strong><br />DomsHomeLab</p>`,
         variables: [
             { key: "{username}", description: "Recipient's username", sampleValue: "alex_stream" },
             { key: "{subject}", description: "Announcement topic", sampleValue: "Scheduled Maintenance" },
@@ -1726,6 +1787,7 @@ export async function renderEmailTemplate(
 
     const appUrl = (variables.appUrl as string) || (await getAppUrl());
     const resolvedSender = resolveSenderAddress(templateId, (variables.senderEmail as string) || null);
+    const defaultSavingsVars = buildRenewalSavingsVars(180, 17.5);
     const allVars: Record<string, string> = {
         appUrl,
         portalName: "DomsHomeLab",
@@ -1733,6 +1795,9 @@ export async function renderEmailTemplate(
         senderEmail: resolvedSender.email,
         senderFormatted: resolvedSender.formatted,
         loginUrl: (variables.loginUrl as string) || `${appUrl}/login`,
+        profileUrl: (variables.profileUrl as string) || `${appUrl}/profile`,
+        billingUrl: (variables.billingUrl as string) || `${appUrl}/profile`,
+        ...defaultSavingsVars,
         ...Object.fromEntries(
             Object.entries(variables).map(([k, v]) => [k, v !== undefined && v !== null ? String(v) : ""])
         )
@@ -1741,6 +1806,9 @@ export async function renderEmailTemplate(
     const interpolated = interpolateEmailVariables(subject, body, allVars);
     subject = interpolated.subject;
     body = interpolated.body;
+    const previewText = defaultDef?.defaultPreviewText
+        ? interpolateEmailVariables(defaultDef.defaultPreviewText, "", allVars).subject
+        : undefined;
 
     // Wrap in standard layout if requested or if body isn't a full HTML document
     const shouldWrap = options?.wrapInLayout !== false && !body.includes("<html") && !body.includes("<!DOCTYPE");
@@ -1748,6 +1816,7 @@ export async function renderEmailTemplate(
         ? wrapInPortalarrEmailLayout({
               title: subject,
               contentHtml: body,
+              previewText,
               appUrl,
               portalName: allVars.portalName,
               serverName: allVars.serverName,
